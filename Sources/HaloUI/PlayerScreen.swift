@@ -344,12 +344,9 @@ struct TransportBar: View {
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
-                HStack(spacing: 22) {
-                    speedMenu
-                    Spacer(minLength: 0)
+                ZStack {
                     controls
-                    Spacer(minLength: 0)
-                    Color.clear.frame(width: 44, height: 1)
+                    HStack { speedMenu; Spacer() }
                 }
             } else {
                 HStack(spacing: 14) {
@@ -375,7 +372,7 @@ struct TransportBar: View {
     }
 
     private var controls: some View {
-        HStack(spacing: compact ? 22 : 14) {
+        HStack(spacing: compact ? 16 : 14) {
             Button { player.skip(seconds: -10) } label: { Image(systemName: "gobackward.10") }
                 .keyboardShortcut(.leftArrow, modifiers: .shift)
                 .help("Back 10 seconds (⇧←)")

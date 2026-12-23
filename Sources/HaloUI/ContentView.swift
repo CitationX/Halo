@@ -75,7 +75,7 @@ public struct ContentView: View {
                 }
             }
             .navigationSplitViewColumnWidth(min: 270, ideal: 310, max: 420)
-            .navigationTitle(library.drive == nil ? "Halo" : "Recordings")
+            .navigationTitle(library.drive == nil ? "" : "Recordings")
             #if os(iOS)
             // On iOS, toolbar items must live on a screen inside the navigation.
             .toolbar { mainToolbar }
