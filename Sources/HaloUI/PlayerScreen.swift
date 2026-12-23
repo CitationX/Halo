@@ -1,0 +1,457 @@
+import AVFoundation
+import HaloCore
+import MapKit
+import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+enum CameraDisplayMode: String, CaseIterable, Identifiable {
+    case layout = "Cameras", sphere = "360°"
+    var id: String { rawValue }
+}
+
+/// True on iPhone in portrait (and narrow iPad split views). Always false on the Mac.
+private struct IsCompactKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var isCompact: Bool {
+        get { self[IsCompactKey.self] }
+        set { self[IsCompactKey.self] = newValue }
+    }
+}
+
+struct PlayerScreen: View {
+    let recording: Recording
+    let metadata: RecordingMetadata?
+    @EnvironmentObject private var player: SyncedPlayer
+    @State private var focused: CameraPosition?
+    @AppStorage("cameraDisplayMode") private var displayMode: CameraDisplayMode = .layout
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var compact: Bool { sizeClass == .compact }
+    #else
+    private let compact = false
+    #endif
+
+    /// 360° needs at least two of the four surround cameras.
+    private var canShowSphere: Bool {
+        player.cameras.filter { surroundCameras.contains($0) }.count >= 2
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, compact ? 12 : 16)
+                .padding(.vertical, compact ? 6 : 10)
+            Group {
+                if displayMode == .sphere && canShowSphere {
+                    SphereScreen()
+                } else {
+                    CarLayoutView(focused: $focused)
+                }
+            }
+            .padding(.horizontal, compact ? 4 : 10)
+            .padding(.vertical, compact ? 4 : 0)
+            .padding(.bottom, compact ? 0 : 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
+            Divider()
+            if compact {
+                VStack(spacing: 10) {
+                    TransportBar(recording: recording, metadata: metadata)
+                    if let meta = metadata, let loc = meta.location {
+                        MiniMap(coordinate: loc, route: meta.route, title: recording.category.displayName)
+                            .frame(height: 110)
+                    }
+                }
+                .padding(10)
+            } else {
+                HStack(alignment: .center, spacing: 16) {
+                    TransportBar(recording: recording, metadata: metadata)
+                    if let meta = metadata, let loc = meta.location {
+                        MiniMap(coordinate: loc, route: meta.route, title: recording.category.displayName)
+                            .frame(width: 280, height: 130)
+                    }
+                }
+                .padding(12)
+            }
+        }
+        .environment(\.isCompact, compact)
+        .onChange(of: recording.id) { _, _ in focused = nil }
+        #if os(iOS)
+        .navigationTitle(Format.dayAndTime(recording.floatingStart))
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+
+    @ViewBuilder
+    private var header: some View {
+        if compact {
+            HStack(spacing: 8) {
+                Label(recording.category.displayName, systemImage: recording.category.symbolName)
+                    .font(.subheadline)
+                    .foregroundStyle(recording.category.color)
+                Spacer()
+                if player.isLoading { ProgressView().controlSize(.small) }
+                modePicker.frame(width: 150)
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: recording.category.symbolName)
+                    .foregroundStyle(recording.category.color)
+                Text(Format.full(recording.floatingStart))
+                    .font(.title3.weight(.semibold))
+                Text(recording.category.displayName)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                if let tz = Format.utcOffset(metadata?.utcOffsetSeconds) {
+                    Text(tz).font(.caption).foregroundStyle(.tertiary)
+                }
+                Spacer()
+                if player.isLoading { ProgressView().controlSize(.small) }
+                modePicker.frame(width: 150)
+                #if os(macOS)
+                Button {
+                    let urls = recording.segments.flatMap { $0.files.values }
+                    NSWorkspace.shared.activateFileViewerSelecting(urls)
+                } label: {
+                    Label("Show in Finder", systemImage: "folder")
+                }
+                .buttonStyle(.borderless)
+                #endif
+            }
+        }
+    }
+
+    private var modePicker: some View {
+        Picker("View", selection: $displayMode) {
+            ForEach(CameraDisplayMode.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .disabled(!canShowSphere)
+        .help(canShowSphere ? "Switch between the camera layout and the 360° view" : "This recording has only one camera")
+    }
+}
+
+// MARK: - Camera layout
+
+let surroundCameras: Set<CameraPosition> = [.frontCenter, .rearCenter, .sideLeft, .sideRight]
+
+/// Cameras placed where they are on the vehicle: front on top, rear below, left and right on their sides.
+/// Tap a camera to make it big; tap it again to go back.
+struct CarLayoutView: View {
+    @EnvironmentObject private var player: SyncedPlayer
+    @Binding var focused: CameraPosition?
+
+    private let aspect: CGFloat = 1920.0 / 1536.0
+    private let gap: CGFloat = 6
+    private let truckGap: CGFloat = 46
+
+    var body: some View {
+        let cams = player.cameras
+        GeometryReader { geo in
+            let W = geo.size.width, H = geo.size.height
+            if let f = focused, cams.contains(f), cams.count > 1 {
+                focusedLayout(f, cams: cams, size: geo.size)
+            } else if cams.count >= 2 {
+                if H > W * 0.9 {
+                    tallLayout(cams, W: W, H: H)
+                } else {
+                    wideLayout(cams, W: W, H: H)
+                }
+            } else if let only = cams.first {
+                tile(only)
+            }
+        }
+    }
+
+    /// Landscape: left | front over rear | right.
+    private func wideLayout(_ cams: [CameraPosition], W: CGFloat, H: CGFloat) -> some View {
+        let tw = max(10, min((W - 2 * gap) / 3, (H - truckGap) / 2 * aspect))
+        let th = tw / aspect
+        let cx = W / 2, cy = H / 2
+        return ZStack {
+            slot(.frontCenter, cams, at: CGPoint(x: cx, y: cy - truckGap / 2 - th / 2), size: CGSize(width: tw, height: th))
+            slot(.rearCenter, cams, at: CGPoint(x: cx, y: cy + truckGap / 2 + th / 2), size: CGSize(width: tw, height: th))
+            slot(.sideLeft, cams, at: CGPoint(x: cx - tw - gap, y: cy), size: CGSize(width: tw, height: th))
+            slot(.sideRight, cams, at: CGPoint(x: cx + tw + gap, y: cy), size: CGSize(width: tw, height: th))
+            slot(.gearGuard, cams, at: CGPoint(x: cx - tw - gap, y: cy - truckGap / 2 - th / 2 - th / 4),
+                 size: CGSize(width: tw * 0.7, height: th * 0.7))
+            truck.position(x: cx, y: cy)
+        }
+        .frame(width: W, height: H)
+    }
+
+    /// Portrait phone: front on top, left and right side by side with the truck between, rear at the bottom.
+    private func tallLayout(_ cams: [CameraPosition], W: CGFloat, H: CGFloat) -> some View {
+        let sideW = max(10, min((W - truckGap * 0.6 - 2 * gap) / 2, (H - 2 * gap) / 3 * aspect))
+        let sideH = sideW / aspect
+        let mainW = min(W, (H - sideH - 2 * gap) / 2 * aspect)
+        let mainH = mainW / aspect
+        let total = mainH * 2 + sideH + 2 * gap
+        let top = (H - total) / 2
+        let cx = W / 2
+        let midY = top + mainH + gap + sideH / 2
+        return ZStack {
+            slot(.frontCenter, cams, at: CGPoint(x: cx, y: top + mainH / 2), size: CGSize(width: mainW, height: mainH))
+            slot(.sideLeft, cams, at: CGPoint(x: cx - sideW / 2 - truckGap * 0.3 - gap / 2, y: midY), size: CGSize(width: sideW, height: sideH))
+            slot(.sideRight, cams, at: CGPoint(x: cx + sideW / 2 + truckGap * 0.3 + gap / 2, y: midY), size: CGSize(width: sideW, height: sideH))
+            slot(.rearCenter, cams, at: CGPoint(x: cx, y: top + mainH + sideH + 2 * gap + mainH / 2), size: CGSize(width: mainW, height: mainH))
+            truck.scaleEffect(0.8).position(x: cx, y: midY)
+        }
+        .frame(width: W, height: H)
+    }
+
+    private var truck: some View {
+        TruckTopShape()
+            .fill(.white.opacity(0.85), style: FillStyle(eoFill: true))
+            .frame(width: 18, height: 36)
+            .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private func slot(_ cam: CameraPosition, _ cams: [CameraPosition], at p: CGPoint, size: CGSize) -> some View {
+        if cams.contains(cam) {
+            tile(cam)
+                .frame(width: size.width, height: size.height)
+                .position(p)
+        }
+    }
+
+    @ViewBuilder
+    private func focusedLayout(_ f: CameraPosition, cams: [CameraPosition], size: CGSize) -> some View {
+        let others = cams.filter { $0 != f }
+        if size.height > size.width {
+            VStack(spacing: gap) {
+                tile(f)
+                HStack(spacing: gap) { ForEach(others, id: \.self) { tile($0) } }
+                    .frame(height: size.width / CGFloat(max(others.count, 1)) / aspect)
+            }
+        } else {
+            VStack(spacing: gap) {
+                tile(f)
+                HStack(spacing: gap) { ForEach(others, id: \.self) { tile($0) } }
+                    .frame(height: size.height * 0.22)
+            }
+        }
+    }
+
+    private func tile(_ cam: CameraPosition) -> some View {
+        VideoTile(player: player.players[cam], label: cam.displayName, isFocused: focused == cam)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                withAnimation(.snappy(duration: 0.25)) { focused = (focused == cam) ? nil : cam }
+            }
+            .help(focused == cam ? "Click to show all cameras" : "Click to enlarge")
+    }
+}
+
+struct VideoTile: View {
+    let player: AVPlayer?
+    let label: String
+    let isFocused: Bool
+
+    var body: some View {
+        PlayerLayerView(player: player)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
+            .overlay(alignment: .topLeading) {
+                Text(label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.black.opacity(0.55), in: Capsule())
+                    .padding(5)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+// MARK: - Video layer
+
+/// AVPlayerLayer as the view's own layer. No built-in controls: all cameras share one transport bar.
+#if os(macOS)
+struct PlayerLayerView: NSViewRepresentable {
+    let player: AVPlayer?
+    func makeNSView(context: Context) -> PlayerLayerHostView { PlayerLayerHostView() }
+    func updateNSView(_ view: PlayerLayerHostView, context: Context) {
+        if view.playerLayer.player !== player { view.playerLayer.player = player }
+    }
+}
+
+final class PlayerLayerHostView: NSView {
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        playerLayer.videoGravity = .resizeAspect
+        playerLayer.backgroundColor = NSColor.black.cgColor
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+    override func makeBackingLayer() -> CALayer { AVPlayerLayer() }
+}
+#else
+struct PlayerLayerView: UIViewRepresentable {
+    let player: AVPlayer?
+    func makeUIView(context: Context) -> PlayerLayerHostView { PlayerLayerHostView() }
+    func updateUIView(_ view: PlayerLayerHostView, context: Context) {
+        if view.playerLayer.player !== player { view.playerLayer.player = player }
+    }
+}
+
+final class PlayerLayerHostView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        playerLayer.videoGravity = .resizeAspect
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+}
+#endif
+
+// MARK: - Transport
+
+struct TransportBar: View {
+    let recording: Recording
+    let metadata: RecordingMetadata?
+    @EnvironmentObject private var player: SyncedPlayer
+    @Environment(\.isCompact) private var compact
+
+    var body: some View {
+        VStack(spacing: compact ? 6 : 8) {
+            Slider(value: Binding(get: { player.currentTime }, set: { player.scrub(to: $0) }),
+                   in: 0...max(player.duration, 0.1),
+                   onEditingChanged: { editing in editing ? player.beginScrub() : player.endScrub() })
+                .controlSize(.small)
+
+            if compact {
+                HStack {
+                    Text(Format.clock(recording.floatingStart.addingTimeInterval(player.currentTime)))
+                        .font(.system(.subheadline, design: .monospaced).weight(.medium))
+                    Spacer()
+                    Text("\(Format.duration(player.currentTime)) / \(Format.duration(player.duration))")
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 22) {
+                    speedMenu
+                    Spacer(minLength: 0)
+                    controls
+                    Spacer(minLength: 0)
+                    Color.clear.frame(width: 44, height: 1)
+                }
+            } else {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(Format.clock(recording.floatingStart.addingTimeInterval(player.currentTime)))
+                            .font(.system(.title3, design: .monospaced).weight(.medium))
+                        Text("Time recorded by the car")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minWidth: 150, alignment: .leading)
+                    Spacer()
+                    controls
+                    Spacer()
+                    speedMenu
+                    Text("\(Format.duration(player.currentTime)) / \(Format.duration(player.duration))")
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 110, alignment: .trailing)
+                }
+            }
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: compact ? 22 : 14) {
+            Button { player.skip(seconds: -10) } label: { Image(systemName: "gobackward.10") }
+                .keyboardShortcut(.leftArrow, modifiers: .shift)
+                .help("Back 10 seconds (⇧←)")
+            Button { player.step(frames: -1) } label: { Image(systemName: "backward.frame.fill") }
+                .keyboardShortcut(.leftArrow, modifiers: [])
+                .help("Previous frame (←)")
+            Button { player.togglePlay() } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.title2)
+                    .frame(width: 28)
+            }
+            .keyboardShortcut(.space, modifiers: [])
+            .help("Play / Pause (Space)")
+            Button { player.step(frames: 1) } label: { Image(systemName: "forward.frame.fill") }
+                .keyboardShortcut(.rightArrow, modifiers: [])
+                .help("Next frame (→)")
+            Button { player.skip(seconds: 10) } label: { Image(systemName: "goforward.10") }
+                .keyboardShortcut(.rightArrow, modifiers: .shift)
+                .help("Forward 10 seconds (⇧→)")
+        }
+        .buttonStyle(.borderless)
+        .font(.title3)
+        .disabled(player.players.isEmpty)
+    }
+
+    private var speedMenu: some View {
+        Menu {
+            Picker("Speed", selection: $player.rate) {
+                ForEach(SyncedPlayer.rates, id: \.self) { r in
+                    Text(Self.rateLabel(r)).tag(r)
+                }
+            }
+        } label: {
+            Text(Self.rateLabel(player.rate))
+                .font(.callout.monospacedDigit())
+                .frame(minWidth: 44)
+        }
+        .fixedSize()
+        .help("Playback speed")
+    }
+
+    static func rateLabel(_ r: Float) -> String { r == r.rounded() ? "\(Int(r))×" : "\(r.formatted())×" }
+}
+
+// MARK: - Mini map
+
+struct MiniMap: View {
+    let coordinate: Coordinate
+    let route: [Coordinate]
+    let title: String
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Map(initialPosition: route.count > 1 ? .automatic : .region(MKCoordinateRegion(
+            center: coordinate.clLocation, latitudinalMeters: 900, longitudinalMeters: 900))) {
+            if route.count > 1 {
+                MapPolyline(coordinates: route.map(\.clLocation)).stroke(.blue, lineWidth: 4)
+            }
+            Marker(title, coordinate: coordinate.clLocation)
+        }
+        .id(coordinate)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(alignment: .bottomTrailing) {
+            Button {
+                openURL(URL(string: "https://maps.apple.com/?ll=\(coordinate.latitude),\(coordinate.longitude)&q=Clip%20location")!)
+            } label: {
+                Label("Open in Maps", systemImage: "arrow.up.forward.app")
+                    .font(.caption)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.mini)
+            .padding(6)
+        }
+    }
+}
+
+extension Coordinate {
+    var clLocation: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}

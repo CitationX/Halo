@@ -1,0 +1,335 @@
+import Foundation
+import HaloCore
+import Metal
+import simd
+
+// MARK: - Vehicle profiles
+
+/// Where one camera sits on the vehicle and which way it points.
+public struct VehicleCameraPose: Equatable, Sendable {
+    /// Degrees. Positive turns the camera to the right (seen from above).
+    public var yaw: Float
+    /// Degrees the camera is tilted down from level.
+    public var pitch: Float
+    /// Degrees of roll about the camera's own axis.
+    public var roll: Float
+    /// Metres. x = right, y = up, z = forward; origin on the ground under the middle of the vehicle.
+    public var position: SIMD3<Float>
+
+    public init(yaw: Float, pitch: Float, roll: Float, position: SIMD3<Float>) {
+        self.yaw = yaw
+        self.pitch = pitch
+        self.roll = roll
+        self.position = position
+    }
+}
+
+/// Camera geometry and lens model for one Rivian model.
+public struct VehicleProfile: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    /// True when the angles were solved from real footage of this model.
+    public var calibrated: Bool
+    /// Fisheye lens r = f * theta * (1 + k * theta^2); f is in pixels for a 960-px-wide image.
+    public var focalAt960: Float
+    public var cubic: Float
+    public var cameras: [CameraPosition: VehicleCameraPose]
+    /// The vehicle body as a box, used to hide what the body blocks from each camera.
+    public var bodyMin: SIMD3<Float>
+    public var bodyMax: SIMD3<Float>
+
+    public static let r1s = VehicleProfile(
+        id: "R1S", name: "R1S", calibrated: true,
+        focalAt960: 306.574, cubic: 0.016397,
+        cameras: [
+            .frontCenter: .init(yaw: 0, pitch: 33.311, roll: 0, position: [0, 0.68, 2.50]),
+            .rearCenter: .init(yaw: -7.381, pitch: 31.391, roll: -2.397, position: [0, 1.00, -2.52]),
+            .sideLeft: .init(yaw: -14.216, pitch: 40.521, roll: -7.339, position: [-1.10, 1.12, 0.95]),
+            .sideRight: .init(yaw: 7.712, pitch: 40.208, roll: 13.401, position: [1.10, 1.12, 0.95]),
+        ],
+        bodyMin: [-1.02, 0, -2.50], bodyMax: [1.02, 1.90, 2.45])
+
+    /// R1T: 5,515 mm long (R1S: 5,100). Same front end and mirrors, so the R1S angles are a good start.
+    public static let r1t: VehicleProfile = {
+        var p = r1s
+        p.id = "R1T"; p.name = "R1T"; p.calibrated = false
+        p.cameras[.frontCenter]!.position = [0, 0.68, 2.70]
+        p.cameras[.rearCenter]!.position = [0, 0.95, -2.73]
+        p.cameras[.sideLeft]!.position = [-1.10, 1.12, 1.15]
+        p.cameras[.sideRight]!.position = [1.10, 1.12, 1.15]
+        p.bodyMin = [-1.02, 0, -2.70]; p.bodyMax = [1.02, 1.90, 2.65]
+        return p
+    }()
+
+    /// R2: about 4,715 mm long and 1,905 mm wide. Positions estimated; not yet calibrated.
+    public static let r2: VehicleProfile = {
+        var p = r1s
+        p.id = "R2"; p.name = "R2"; p.calibrated = false
+        p.cameras[.frontCenter]!.position = [0, 0.62, 2.30]
+        p.cameras[.rearCenter]!.position = [0, 0.95, -2.33]
+        p.cameras[.sideLeft]!.position = [-1.00, 1.05, 0.85]
+        p.cameras[.sideRight]!.position = [1.00, 1.05, 0.85]
+        p.bodyMin = [-0.94, 0, -2.31]; p.bodyMax = [0.94, 1.75, 2.26]
+        return p
+    }()
+
+    public static let all: [VehicleProfile] = [r1s, r1t, r2]
+    public static func named(_ id: String) -> VehicleProfile { all.first { $0.id == id } ?? r1s }
+
+    /// Image-right, image-down and optical-axis directions in the vehicle frame.
+    /// Must match `cam_axes` in Scripts/calibrate_surround.py.
+    public static func axes(for camera: CameraPosition, pose: VehicleCameraPose) -> (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>) {
+        let (f0, r0): (SIMD3<Float>, SIMD3<Float>)
+        switch camera {
+        case .frontCenter: (f0, r0) = ([0, 0, 1], [1, 0, 0])
+        case .rearCenter: (f0, r0) = ([0, 0, -1], [-1, 0, 0])
+        case .sideLeft: (f0, r0) = ([-1, 0, 0], [0, 0, 1])
+        case .sideRight, .gearGuard: (f0, r0) = ([1, 0, 0], [0, 0, -1])
+        }
+        let rad: Float = .pi / 180
+        let p = pose.pitch * rad, rl = pose.roll * rad, yw = pose.yaw * rad
+        let down = SIMD3<Float>(0, -1, 0)
+        let z = f0 * cos(p) + down * sin(p)
+        var y = down * cos(p) - f0 * sin(p)
+        var x = r0
+        (x, y) = (x * cos(rl) + y * sin(rl), -x * sin(rl) + y * cos(rl))
+        func ry(_ v: SIMD3<Float>) -> SIMD3<Float> {
+            [v.x * cos(yw) + v.z * sin(yw), v.y, -v.x * sin(yw) + v.z * cos(yw)]
+        }
+        return (ry(x), ry(y), ry(z))
+    }
+}
+
+/// Settings the viewer can change.
+public struct SurroundSettings: Equatable, Sendable {
+    public var profile: VehicleProfile = .r1s
+    /// Metres: inside this distance the world is treated as flat ground; beyond it as a distant wall.
+    public var groundRadius: Float = 8
+    /// Blending between cameras: low = soft blend, high = sharp seams.
+    public var seamSharpness: Float = 4
+    /// Height of the virtual viewpoint, metres.
+    public var eyeHeight: Float = 1.6
+
+    public init() {}
+}
+
+/// Where the virtual viewer is looking.
+public struct SphereViewState: Equatable, Sendable {
+    /// Degrees. 0 = straight ahead, positive = turned right.
+    public var yaw: Float = 0
+    /// Degrees. Negative = looking down.
+    public var pitch: Float = -15
+    /// Vertical field of view of the virtual view, in degrees.
+    public var fov: Float = 95
+
+    public init(yaw: Float = 0, pitch: Float = -15, fov: Float = 95) {
+        self.yaw = yaw
+        self.pitch = pitch
+        self.fov = fov
+    }
+
+    public mutating func clamp() {
+        yaw = yaw.truncatingRemainder(dividingBy: 360)
+        pitch = min(89, max(-89, pitch))
+        fov = min(150, max(25, fov))
+    }
+}
+
+// MARK: - Renderer
+
+// Layouts shared with the shader. Every field is a float4 so Swift and Metal agree byte-for-byte.
+struct SurroundUniforms {
+    var viewX: SIMD4<Float>
+    var viewY: SIMD4<Float>
+    var viewZ: SIMD4<Float>
+    var params: SIMD4<Float>   // tan(fovY/2), aspect, seam sharpness, ground radius
+    var eye: SIMD4<Float>
+    var bodyMin: SIMD4<Float>
+    var bodyMax: SIMD4<Float>
+}
+
+struct SurroundCamParams {
+    var axisX: SIMD4<Float>
+    var axisY: SIMD4<Float>
+    var axisZ: SIMD4<Float>
+    var position: SIMD4<Float>
+    var lens: SIMD4<Float>     // focal (px), cubic, max theta (rad), max radius (px)
+    var extra: SIMD4<Float>    // texture width, height, enabled, unused
+}
+
+/// Renders the four fisheye cameras as one surround view.
+///
+/// Each screen pixel is a view ray from a point above the middle of the vehicle. The ray meets a "bowl":
+/// flat ground near the vehicle, a vertical wall further out. Each camera then looks at that bowl point
+/// from its own position on the vehicle, so road markings near the vehicle line up between cameras.
+public final class SphereRenderer {
+    public static let cameraOrder: [CameraPosition] = [.frontCenter, .rearCenter, .sideLeft, .sideRight]
+
+    public let device: MTLDevice
+    public let pixelFormat: MTLPixelFormat
+    private let pipeline: MTLRenderPipelineState
+    private let sampler: MTLSamplerState
+    private let blank: MTLTexture
+
+    public init?(device: MTLDevice, pixelFormat: MTLPixelFormat = .bgra8Unorm) {
+        self.device = device
+        self.pixelFormat = pixelFormat
+        do {
+            let library = try device.makeLibrary(source: Self.shaderSource, options: nil)
+            let desc = MTLRenderPipelineDescriptor()
+            desc.vertexFunction = library.makeFunction(name: "surroundVertex")
+            desc.fragmentFunction = library.makeFunction(name: "surroundFragment")
+            desc.colorAttachments[0].pixelFormat = pixelFormat
+            pipeline = try device.makeRenderPipelineState(descriptor: desc)
+        } catch {
+            FileHandle.standardError.write(Data("SphereRenderer: \(error)\n".utf8))
+            return nil
+        }
+        let sd = MTLSamplerDescriptor()
+        sd.minFilter = .linear
+        sd.magFilter = .linear
+        sd.sAddressMode = .clampToEdge
+        sd.tAddressMode = .clampToEdge
+        guard let s = device.makeSamplerState(descriptor: sd) else { return nil }
+        sampler = s
+        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)
+        guard let b = device.makeTexture(descriptor: td) else { return nil }
+        blank = b
+    }
+
+    /// Draws one frame. `textures` holds whichever cameras are available; missing ones are skipped.
+    public func encode(into encoder: MTLRenderCommandEncoder,
+                       textures: [CameraPosition: MTLTexture],
+                       view: SphereViewState,
+                       settings: SurroundSettings,
+                       aspect: Float) {
+        var uniforms = Self.uniforms(view: view, settings: settings, aspect: aspect)
+        var cams = Self.cameraOrder.map { Self.camParams($0, texture: textures[$0], profile: settings.profile) }
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<SurroundUniforms>.stride, index: 0)
+        encoder.setFragmentBytes(&cams, length: MemoryLayout<SurroundCamParams>.stride * cams.count, index: 1)
+        for (i, cam) in Self.cameraOrder.enumerated() {
+            encoder.setFragmentTexture(textures[cam] ?? blank, index: i)
+        }
+        encoder.setFragmentSamplerState(sampler, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    }
+
+    static func uniforms(view: SphereViewState, settings: SurroundSettings, aspect: Float) -> SurroundUniforms {
+        let yaw = view.yaw * .pi / 180
+        let pitch = view.pitch * .pi / 180
+        let forward = SIMD3<Float>(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+        let right = SIMD3<Float>(cos(yaw), 0, -sin(yaw))
+        let up = simd_cross(forward, right)
+        let p = settings.profile
+        return SurroundUniforms(
+            viewX: SIMD4(right, 0), viewY: SIMD4(up, 0), viewZ: SIMD4(forward, 0),
+            params: SIMD4(tan(view.fov * .pi / 360), aspect, settings.seamSharpness, settings.groundRadius),
+            eye: SIMD4(0, settings.eyeHeight, 0, 0),
+            bodyMin: SIMD4(p.bodyMin, 0), bodyMax: SIMD4(p.bodyMax, 0))
+    }
+
+    static func camParams(_ cam: CameraPosition, texture: MTLTexture?, profile: VehicleProfile) -> SurroundCamParams {
+        let pose = profile.cameras[cam] ?? VehicleCameraPose(yaw: 0, pitch: 0, roll: 0, position: .zero)
+        let (x, y, z) = VehicleProfile.axes(for: cam, pose: pose)
+        let w = Float(texture?.width ?? 1), h = Float(texture?.height ?? 1)
+        let scale = w / 960
+        let enabled: Float = (texture != nil && profile.cameras[cam] != nil) ? 1 : 0
+        return SurroundCamParams(
+            axisX: SIMD4(x, 0), axisY: SIMD4(y, 0), axisZ: SIMD4(z, 0),
+            position: SIMD4(pose.position, 1),
+            lens: SIMD4(profile.focalAt960 * scale, profile.cubic, 100 * .pi / 180, w / 2 * 0.97),
+            extra: SIMD4(w, h, enabled, 0))
+    }
+
+    static let shaderSource = """
+    #include <metal_stdlib>
+    using namespace metal;
+
+    struct VOut { float4 position [[position]]; float2 ndc; };
+
+    vertex VOut surroundVertex(uint vid [[vertex_id]]) {
+        // One triangle that covers the whole screen.
+        float2 p = float2((vid << 1) & 2, vid & 2);
+        VOut o;
+        o.ndc = p * 2.0 - 1.0;
+        o.position = float4(o.ndc, 0.0, 1.0);
+        return o;
+    }
+
+    struct Uniforms { float4 viewX; float4 viewY; float4 viewZ; float4 params; float4 eye; float4 bodyMin; float4 bodyMax; };
+    struct Cam { float4 axisX; float4 axisY; float4 axisZ; float4 position; float4 lens; float4 extra; };
+
+    // Where a view ray meets the bowl: flat ground inside radius R, a vertical wall at R beyond that.
+    static float3 bowlPoint(float3 eye, float3 d, float R) {
+        if (d.y < -1e-5) {
+            float3 g = eye + (eye.y / -d.y) * d;
+            if (length(g.xz) <= R) return g;
+        }
+        float dxz = max(length(d.xz), 1e-4);
+        return eye + (R / dxz) * d;
+    }
+
+    static bool blockedByBody(float3 cam, float3 p, float3 bmin, float3 bmax) {
+        const float fr[4] = {0.08, 0.2, 0.4, 0.7};
+        for (int i = 0; i < 4; i++) {
+            float3 q = cam + fr[i] * (p - cam);
+            if (all(q > bmin) && all(q < bmax)) return true;
+        }
+        return false;
+    }
+
+    static void addCamera(constant Cam& c, texture2d<float> t, sampler s, float3 p, constant Uniforms& u,
+                          thread float3& acc, thread float& wsum, thread float& cover) {
+        if (c.extra.z < 0.5) return;
+        if (blockedByBody(c.position.xyz, p, u.bodyMin.xyz, u.bodyMax.xyz)) return;
+        float3 d = normalize(p - c.position.xyz);
+        float cx = dot(d, c.axisX.xyz);
+        float cy = dot(d, c.axisY.xyz);
+        float cz = dot(d, c.axisZ.xyz);
+        float theta = acos(clamp(cz, -1.0, 1.0));
+        float maxTheta = c.lens.z;
+        if (theta >= maxTheta) return;
+        float r = c.lens.x * theta * (1.0 + c.lens.y * theta * theta);
+        if (r >= c.lens.w) return;
+        float2 dir = float2(cx, cy);
+        float len = length(dir);
+        dir = len > 1e-6 ? dir / len : float2(0.0);
+        float2 uv = (c.extra.xy * 0.5 + dir * r) / c.extra.xy;
+        if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return;
+        float edge = smoothstep(0.0, 0.03, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)))
+                   * smoothstep(0.0, 0.05, 1.0 - r / c.lens.w);
+        float w = pow(1.0 - theta / maxTheta, u.params.z) * edge;
+        acc += t.sample(s, uv).rgb * w;
+        wsum += w;
+        cover = max(cover, edge);
+    }
+
+    fragment float4 surroundFragment(VOut in [[stage_in]],
+                                     constant Uniforms& u [[buffer(0)]],
+                                     constant Cam* cams [[buffer(1)]],
+                                     texture2d<float> t0 [[texture(0)]],
+                                     texture2d<float> t1 [[texture(1)]],
+                                     texture2d<float> t2 [[texture(2)]],
+                                     texture2d<float> t3 [[texture(3)]],
+                                     sampler s [[sampler(0)]]) {
+        float tanHalf = u.params.x;
+        float3 v = normalize(float3(in.ndc.x * tanHalf * u.params.y, in.ndc.y * tanHalf, 1.0));
+        float3 d = normalize(u.viewX.xyz * v.x + u.viewY.xyz * v.y + u.viewZ.xyz * v.z);
+        float3 p = bowlPoint(u.eye.xyz, d, u.params.w);
+
+        float3 acc = float3(0.0);
+        float wsum = 0.0;
+        float cover = 0.0;
+        addCamera(cams[0], t0, s, p, u, acc, wsum, cover);
+        addCamera(cams[1], t1, s, p, u, acc, wsum, cover);
+        addCamera(cams[2], t2, s, p, u, acc, wsum, cover);
+        addCamera(cams[3], t3, s, p, u, acc, wsum, cover);
+
+        // Under the vehicle, and the sky nobody films: a quiet gradient.
+        float3 bg = mix(float3(0.04, 0.05, 0.06), float3(0.13, 0.15, 0.18), saturate(d.y * 0.5 + 0.5));
+        if (wsum < 1e-12) return float4(bg, 1.0);
+        return float4(mix(bg, acc / wsum, cover), 1.0);
+    }
+    """
+}

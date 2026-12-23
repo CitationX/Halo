@@ -1,0 +1,31 @@
+// swift-tools-version:6.0
+import PackageDescription
+
+let package = Package(
+    name: "Halo",
+    platforms: [.macOS(.v14), .iOS(.v17)],
+    products: [
+        .library(name: "HaloCore", targets: ["HaloCore"]),
+        .library(name: "HaloRender", targets: ["HaloRender"]),
+        .library(name: "HaloUI", targets: ["HaloUI"]),
+        .executable(name: "Halo", targets: ["HaloMac"]),
+        .executable(name: "ggscan", targets: ["ggscan"]),
+        .executable(name: "ggrender", targets: ["ggrender"]),
+    ],
+    targets: [
+        // Drive scanning and MP4 metadata parsing. Foundation only.
+        .target(name: "HaloCore"),
+        // Metal renderer for the 360° surround view, plus vehicle camera profiles.
+        .target(name: "HaloRender", dependencies: ["HaloCore"]),
+        // Screens, synced playback and the library, shared by the Mac and iOS apps.
+        .target(name: "HaloUI", dependencies: ["HaloCore", "HaloRender"]),
+        // The macOS app (packaged by Scripts/package-app.sh). The iOS app lives in Apps/iOS.
+        .executableTarget(name: "HaloMac", dependencies: ["HaloUI"]),
+        // Command-line scanner, handy for checking a drive without the UI.
+        .executableTarget(name: "ggscan", dependencies: ["HaloCore"]),
+        // Renders the 360° view from still frames, for checking calibration.
+        .executableTarget(name: "ggrender", dependencies: ["HaloCore", "HaloRender"]),
+        .testTarget(name: "HaloCoreTests", dependencies: ["HaloCore"]),
+    ],
+    swiftLanguageModes: [.v5]
+)

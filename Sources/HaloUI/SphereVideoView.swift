@@ -1,0 +1,364 @@
+import AVFoundation
+import CoreVideo
+import HaloCore
+import HaloRender
+import MetalKit
+import SwiftUI
+
+/// Live 360° view: pulls the newest frame from each camera's player and renders the surround view.
+struct SphereVideoView {
+    let players: [CameraPosition: AVPlayer]
+    @Binding var viewState: SphereViewState
+    let settings: SurroundSettings
+
+    func makeCoordinator() -> SphereCoordinator { SphereCoordinator() }
+
+    fileprivate func makeView(_ c: SphereCoordinator) -> SphereMTKView {
+        let view = SphereMTKView(frame: .zero, device: c.device)
+        view.colorPixelFormat = .bgra8Unorm
+        view.framebufferOnly = true
+        view.preferredFramesPerSecond = 60
+        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+        view.delegate = c
+        let binding = $viewState
+        view.onChange = { [weak c] change in
+            guard let c else { return }
+            change(&c.viewState)
+            c.viewState.clamp()
+            let state = c.viewState
+            DispatchQueue.main.async { binding.wrappedValue = state }
+        }
+        return view
+    }
+
+    fileprivate func update(_ c: SphereCoordinator) {
+        c.attach(players)
+        c.viewState = viewState
+        c.settings = settings
+    }
+}
+
+#if os(macOS)
+extension SphereVideoView: NSViewRepresentable {
+    func makeNSView(context: Context) -> SphereMTKView { makeView(context.coordinator) }
+    func updateNSView(_ view: SphereMTKView, context: Context) { update(context.coordinator) }
+    static func dismantleNSView(_ view: SphereMTKView, coordinator: SphereCoordinator) {
+        view.delegate = nil
+        coordinator.detachAll()
+    }
+}
+
+final class SphereMTKView: MTKView {
+    /// Called with a function that edits the view state (drag, zoom, reset).
+    var onChange: ((_ edit: (inout SphereViewState) -> Void) -> Void)?
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            onChange? { $0 = SphereViewState(yaw: $0.yaw) }   // level the view and reset zoom
+        }
+        NSCursor.closedHand.push()
+    }
+
+    override func mouseUp(with event: NSEvent) { NSCursor.pop() }
+
+    override func mouseDragged(with event: NSEvent) {
+        let h = max(bounds.height, 1)
+        onChange? { s in
+            // Grab-the-world: dragging right turns the view left.
+            let degreesPerPoint = s.fov / Float(h)
+            s.yaw -= Float(event.deltaX) * degreesPerPoint
+            s.pitch += Float(event.deltaY) * degreesPerPoint
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let dy = Float(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 1 : 8)
+        onChange? { $0.fov *= exp(-dy * 0.01) }
+    }
+
+    override func magnify(with event: NSEvent) {
+        onChange? { $0.fov /= Float(1 + event.magnification) }
+    }
+}
+#else
+extension SphereVideoView: UIViewRepresentable {
+    func makeUIView(context: Context) -> SphereMTKView { makeView(context.coordinator) }
+    func updateUIView(_ view: SphereMTKView, context: Context) { update(context.coordinator) }
+    static func dismantleUIView(_ view: SphereMTKView, coordinator: SphereCoordinator) {
+        view.delegate = nil
+        coordinator.detachAll()
+    }
+}
+
+final class SphereMTKView: MTKView {
+    /// Called with a function that edits the view state (drag, zoom, reset).
+    var onChange: ((_ edit: (inout SphereViewState) -> Void) -> Void)?
+    private var lastPan: CGPoint = .zero
+    private var lastPinch: CGFloat = 1
+
+    override init(frame: CGRect, device: MTLDevice?) {
+        super.init(frame: frame, device: device)
+        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pan(_:))))
+        addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:))))
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(level))
+        doubleTap.numberOfTapsRequired = 2
+        addGestureRecognizer(doubleTap)
+    }
+
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func pan(_ g: UIPanGestureRecognizer) {
+        let t = g.translation(in: self)
+        if g.state == .began { lastPan = .zero }
+        let dx = t.x - lastPan.x, dy = t.y - lastPan.y
+        lastPan = t
+        let h = max(bounds.height, 1)
+        onChange? { s in
+            // Grab-the-world: dragging right turns the view left.
+            let degreesPerPoint = s.fov / Float(h)
+            s.yaw -= Float(dx) * degreesPerPoint
+            s.pitch += Float(dy) * degreesPerPoint
+        }
+    }
+
+    @objc private func pinch(_ g: UIPinchGestureRecognizer) {
+        if g.state == .began { lastPinch = 1 }
+        let step = g.scale / lastPinch
+        lastPinch = g.scale
+        onChange? { $0.fov /= Float(step) }
+    }
+
+    @objc private func level() {
+        onChange? { $0 = SphereViewState(yaw: $0.yaw) }
+    }
+}
+#endif
+
+final class SphereCoordinator: NSObject, MTKViewDelegate {
+    let device: MTLDevice
+    private let queue: MTLCommandQueue
+    private let renderer: SphereRenderer
+    private var textureCache: CVMetalTextureCache?
+    private var outputs: [CameraPosition: (item: AVPlayerItem, output: AVPlayerItemVideoOutput)] = [:]
+    private var frames: [CameraPosition: CVMetalTexture] = [:]
+
+    var viewState = SphereViewState()
+    var settings = SurroundSettings()
+
+    override init() {
+        device = MTLCreateSystemDefaultDevice()!
+        queue = device.makeCommandQueue()!
+        renderer = SphereRenderer(device: device)!
+        super.init()
+        CVMetalTextureCacheCreate(nil, nil, device, nil, &textureCache)
+    }
+
+    /// Adds a video output to each camera's current item (and drops outputs from old items).
+    func attach(_ players: [CameraPosition: AVPlayer]) {
+        for (cam, entry) in outputs where players[cam]?.currentItem !== entry.item {
+            entry.item.remove(entry.output)
+            outputs[cam] = nil
+            frames[cam] = nil
+        }
+        for (cam, player) in players where SphereRenderer.cameraOrder.contains(cam) {
+            guard outputs[cam] == nil, let item = player.currentItem else { continue }
+            let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferMetalCompatibilityKey as String: true,
+            ])
+            item.add(output)
+            outputs[cam] = (item, output)
+        }
+    }
+
+    func detachAll() {
+        for entry in outputs.values { entry.item.remove(entry.output) }
+        outputs = [:]
+        frames = [:]
+    }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+    func draw(in view: MTKView) {
+        pullFrames()
+        guard let pass = view.currentRenderPassDescriptor,
+              let drawable = view.currentDrawable,
+              let buffer = queue.makeCommandBuffer(),
+              let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+
+        var textures: [CameraPosition: MTLTexture] = [:]
+        for (cam, f) in frames { if let t = CVMetalTextureGetTexture(f) { textures[cam] = t } }
+        let size = view.drawableSize
+        renderer.encode(into: encoder, textures: textures, view: viewState, settings: settings,
+                        aspect: Float(size.width / max(size.height, 1)))
+        encoder.endEncoding()
+        let inFlight = frames   // keep the video frames alive until the GPU is done with them
+        buffer.addCompletedHandler { _ in _ = inFlight }
+        buffer.present(drawable)
+        buffer.commit()
+    }
+
+    private func pullFrames() {
+        guard let cache = textureCache else { return }
+        let now = CACurrentMediaTime()
+        for (cam, entry) in outputs {
+            let t = entry.output.itemTime(forHostTime: now)
+            guard entry.output.hasNewPixelBuffer(forItemTime: t),
+                  let pb = entry.output.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: nil) else { continue }
+            var tex: CVMetalTexture?
+            CVMetalTextureCacheCreateTextureFromImage(nil, cache, pb, nil, .bgra8Unorm,
+                                                      CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb), 0, &tex)
+            if let tex {
+                if frames[cam] == nil { debugLog("sphere: first frame from \(cam.rawValue) \(CVPixelBufferGetWidth(pb))x\(CVPixelBufferGetHeight(pb))") }
+                frames[cam] = tex
+            }
+        }
+    }
+}
+
+// MARK: - The 360° screen with its controls
+
+struct SphereScreen: View {
+    @EnvironmentObject private var player: SyncedPlayer
+    @State private var viewState = SphereViewState()
+    @State private var showAdjust = false
+
+    @AppStorage("surround.vehicle") private var vehicleID: String = VehicleProfile.r1s.id
+    @AppStorage("surround.groundRadius") private var groundRadius: Double = 8
+    @AppStorage("surround.seamSharpness") private var seamSharpness: Double = 4
+    @AppStorage("surround.eyeHeight") private var eyeHeight: Double = 1.6
+
+    private var settings: SurroundSettings {
+        var s = SurroundSettings()
+        s.profile = VehicleProfile.named(vehicleID)
+        s.groundRadius = Float(groundRadius)
+        s.seamSharpness = Float(seamSharpness)
+        s.eyeHeight = Float(eyeHeight)
+        return s
+    }
+
+    var body: some View {
+        SphereVideoView(players: player.players, viewState: $viewState, settings: settings)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(alignment: .topTrailing) {
+                HeadingIndicator(yaw: viewState.yaw)
+                    .padding(10)
+            }
+            .overlay(alignment: .bottom) { controls.padding(10) }
+            .overlay(alignment: .topLeading) {
+                Text("Drag to look around · scroll to zoom · double-click to level")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.8))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.black.opacity(0.45), in: Capsule())
+                    .padding(10)
+            }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 6) {
+            ForEach([("Front", Float(0)), ("Right", 90), ("Rear", 180), ("Left", -90)], id: \.0) { name, yaw in
+                Button(name) { withAnimation { viewState.yaw = yaw; viewState.pitch = -15 } }
+            }
+            Divider().frame(height: 16)
+            Button { showAdjust.toggle() } label: { Label("Adjust", systemImage: "slider.horizontal.3") }
+                .popover(isPresented: $showAdjust, arrowEdge: .top) { adjustPanel }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .padding(6)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var adjustPanel: some View {
+        Form {
+            Section {
+                Picker("Vehicle", selection: $vehicleID) {
+                    ForEach(VehicleProfile.all) { p in
+                        Text(p.calibrated ? p.name : "\(p.name) (estimated)").tag(p.id)
+                    }
+                }
+            } footer: {
+                if !VehicleProfile.named(vehicleID).calibrated {
+                    Text("Camera positions for this model come from its published size; angles are borrowed from the R1S until it's calibrated on real footage.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Section("View") {
+                slider("Ground distance", $groundRadius, 3...25, "%.0f m")
+                slider("Viewpoint height", $eyeHeight, 0.8...3.0, "%.1f m")
+                slider("Seam sharpness", $seamSharpness, 1...12, "%.0f")
+            }
+            Button("Reset to defaults") {
+                groundRadius = 8; seamSharpness = 4; eyeHeight = 1.6
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 360)
+    }
+
+    private func slider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ fmt: String) -> some View {
+        LabeledContent {
+            HStack {
+                Slider(value: value, in: range)
+                Text(String(format: fmt, value.wrappedValue))
+                    .monospacedDigit()
+                    .frame(width: 44, alignment: .trailing)
+            }
+        } label: { Text(title) }
+    }
+}
+
+/// A small top-down truck with a wedge showing which way the 360° view is looking.
+struct HeadingIndicator: View {
+    let yaw: Float
+
+    var body: some View {
+        ZStack {
+            Circle().fill(.black.opacity(0.5))
+            // View cone
+            ConeShape(halfAngle: .degrees(30))
+                .fill(Color.yellow.opacity(0.55))
+                .rotationEffect(.degrees(Double(yaw)))
+            TruckTopShape()
+                .fill(.white, style: FillStyle(eoFill: true))
+                .frame(width: 14, height: 28)
+        }
+        .frame(width: 64, height: 64)
+        .help("Which way you're looking, relative to the truck")
+    }
+}
+
+struct ConeShape: Shape {
+    var halfAngle: Angle
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        var p = Path()
+        p.move(to: c)
+        p.addArc(center: c, radius: rect.width / 2, startAngle: .degrees(-90) - halfAngle,
+                 endAngle: .degrees(-90) + halfAngle, clockwise: false)
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Simple top-down truck silhouette, front pointing up.
+struct TruckTopShape: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path(roundedRect: r, cornerRadius: r.width * 0.3)
+        // Windshield and rear window cut-outs, drawn even-odd.
+        p.addRoundedRect(in: CGRect(x: r.minX + r.width * 0.18, y: r.minY + r.height * 0.22,
+                                    width: r.width * 0.64, height: r.height * 0.14),
+                         cornerSize: CGSize(width: 2, height: 2))
+        p.addRoundedRect(in: CGRect(x: r.minX + r.width * 0.2, y: r.minY + r.height * 0.52,
+                                    width: r.width * 0.6, height: r.height * 0.06),
+                         cornerSize: CGSize(width: 1, height: 1))
+        return p
+    }
+}
