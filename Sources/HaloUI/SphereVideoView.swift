@@ -10,11 +10,19 @@ struct SphereVideoView {
     let players: [CameraPosition: AVPlayer]
     @Binding var viewState: SphereViewState
     let settings: SurroundSettings
+    /// Single tap on the video (touch devices): show / hide the on-screen controls.
+    var onTap: () -> Void = {}
+    /// The user started dragging or pinching.
+    var onInteract: () -> Void = {}
 
     func makeCoordinator() -> SphereCoordinator { SphereCoordinator() }
 
     fileprivate func makeView(_ c: SphereCoordinator) -> SphereMTKView {
         let view = SphereMTKView(frame: .zero, device: c.device)
+        #if os(iOS)
+        view.onTap = onTap
+        view.onInteract = onInteract
+        #endif
         view.colorPixelFormat = .bgra8Unorm
         view.framebufferOnly = true
         view.preferredFramesPerSecond = 60
@@ -98,6 +106,8 @@ extension SphereVideoView: UIViewRepresentable {
 final class SphereMTKView: MTKView {
     /// Called with a function that edits the view state (drag, zoom, reset).
     var onChange: ((_ edit: (inout SphereViewState) -> Void) -> Void)?
+    var onTap: () -> Void = {}
+    var onInteract: () -> Void = {}
     private var lastPan: CGPoint = .zero
     private var lastPinch: CGFloat = 1
 
@@ -108,13 +118,19 @@ final class SphereMTKView: MTKView {
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(level))
         doubleTap.numberOfTapsRequired = 2
         addGestureRecognizer(doubleTap)
+        // A single tap waits until it's clearly not a double tap.
+        let singleTap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        singleTap.require(toFail: doubleTap)
+        addGestureRecognizer(singleTap)
     }
 
     required init(coder: NSCoder) { fatalError("not used") }
 
+    @objc private func tapped() { onTap() }
+
     @objc private func pan(_ g: UIPanGestureRecognizer) {
         let t = g.translation(in: self)
-        if g.state == .began { lastPan = .zero }
+        if g.state == .began { lastPan = .zero; onInteract() }
         let dx = t.x - lastPan.x, dy = t.y - lastPan.y
         lastPan = t
         let h = max(bounds.height, 1)
@@ -127,7 +143,7 @@ final class SphereMTKView: MTKView {
     }
 
     @objc private func pinch(_ g: UIPinchGestureRecognizer) {
-        if g.state == .began { lastPinch = 1 }
+        if g.state == .began { lastPinch = 1; onInteract() }
         let step = g.scale / lastPinch
         lastPinch = g.scale
         onChange? { $0.fov /= Float(step) }
@@ -257,15 +273,25 @@ struct SphereScreen: View {
     }
 
     var body: some View {
-        SphereVideoView(players: player.players, viewState: $viewState, settings: settings)
+        SphereVideoView(players: player.players, viewState: $viewState, settings: settings,
+                        onTap: { controlsVisible ? hideControls() : showControls() },
+                        onInteract: { if !showAdjust { hideControls() } })
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(alignment: .topTrailing) {
                 HeadingIndicator(yaw: viewState.yaw)
+                    .opacity(controlsVisible ? 1 : 0.6)
                     .padding(10)
             }
             .overlay(alignment: .bottom) {
-                if draft == nil { controls.padding(10) }
+                if draft == nil && controlsVisible {
+                    controls.padding(10).transition(.opacity)
+                }
             }
+            .onAppear {
+                if showHint { hintViews += 1 }
+                showControls()
+            }
+            .onChange(of: showAdjust) { _, open in if !open { showControls() } }
             .overlay(alignment: editorAlignment) {
                 if draft != nil { editor.padding(10) }
             }
@@ -304,14 +330,53 @@ struct SphereScreen: View {
                 Text("The 360° view goes back to the built-in calibration. Export it first if you may want it again.")
             }
             .overlay(alignment: .topLeading) {
-                Text(Self.hint)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.8))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.black.opacity(0.45), in: Capsule())
-                    .padding(10)
+                if showHint && controlsVisible && draft == nil {
+                    Text(Self.hint)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.8))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.45), in: Capsule())
+                        .padding(10)
+                        .transition(.opacity)
+                }
             }
+    }
+
+    // MARK: Showing and hiding the on-screen controls
+
+    /// How many times the gesture hint has been shown; it stops after a few.
+    @AppStorage("surround.hintViews") private var hintViews = 0
+    @State private var controlsVisible = true
+    @State private var hideTask: Task<Void, Never>?
+
+    private var showHint: Bool {
+        #if os(macOS)
+        return true
+        #else
+        return hintViews <= 3
+        #endif
+    }
+
+    /// On touch devices the controls cover the video, so they fade out after a few seconds
+    /// and come back with a tap. On the Mac they stay.
+    private func showControls() {
+        withAnimation(.easeOut(duration: 0.2)) { controlsVisible = true }
+        #if os(iOS)
+        hideTask?.cancel()
+        hideTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, !showAdjust, draft == nil else { return }
+            withAnimation(.easeIn(duration: 0.35)) { controlsVisible = false }
+        }
+        #endif
+    }
+
+    private func hideControls() {
+        #if os(iOS)
+        hideTask?.cancel()
+        withAnimation(.easeIn(duration: 0.25)) { controlsVisible = false }
+        #endif
     }
 
     #if os(macOS)
@@ -323,7 +388,10 @@ struct SphereScreen: View {
     private var controls: some View {
         HStack(spacing: 6) {
             ForEach([("Front", Float(0)), ("Right", 90), ("Rear", 180), ("Left", -90)], id: \.0) { name, yaw in
-                Button(name) { withAnimation { viewState.yaw = yaw; viewState.pitch = -15 } }
+                Button(name) {
+                    withAnimation { viewState.yaw = yaw; viewState.pitch = -15 }
+                    showControls()
+                }
             }
             Divider().frame(height: 16)
             Button { showAdjust.toggle() } label: { Label("Adjust", systemImage: "slider.horizontal.3") }
