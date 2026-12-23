@@ -327,7 +327,7 @@ public final class SphereRenderer {
         addCamera(cams[3], t3, s, p, u, acc, wsum, cover);
 
         // Under the vehicle, and the sky nobody films: a quiet gradient.
-        float3 bg = mix(float3(0.04, 0.05, 0.06), float3(0.13, 0.15, 0.18), saturate(d.y * 0.5 + 0.5));
+        float3 bg = mix(float3(0.035, 0.043, 0.058), float3(0.10, 0.12, 0.155), saturate(d.y * 0.5 + 0.5));
         if (wsum < 1e-12) return float4(bg, 1.0);
         return float4(mix(bg, acc / wsum, cover), 1.0);
     }

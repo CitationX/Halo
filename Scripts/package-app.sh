@@ -49,6 +49,8 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key>
+  <string>Halo is an independent app and is not affiliated with or endorsed by Rivian.</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSRemovableVolumesUsageDescription</key>
   <string>Halo reads the video files on your Rivian drive. Nothing leaves this Mac.</string>

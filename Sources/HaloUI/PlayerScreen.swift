@@ -56,7 +56,7 @@ struct PlayerScreen: View {
             .padding(.vertical, compact ? 4 : 0)
             .padding(.bottom, compact ? 0 : 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black)
+            .background(Color.haloNight)
             Divider()
             if compact {
                 VStack(spacing: 10) {
@@ -384,8 +384,11 @@ struct TransportBar: View {
                 .help("Previous frame (←)")
             Button { player.togglePlay() } label: {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title2)
-                    .frame(width: 28)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Color.haloNight)
+                    .frame(width: 44, height: 44)
+                    .background(Color.haloAmber, in: Circle())
+                    .contentShape(Circle())
             }
             .keyboardShortcut(.space, modifiers: [])
             .help("Play / Pause (Space)")
@@ -432,9 +435,10 @@ struct MiniMap: View {
         Map(initialPosition: route.count > 1 ? .automatic : .region(MKCoordinateRegion(
             center: coordinate.clLocation, latitudinalMeters: 900, longitudinalMeters: 900))) {
             if route.count > 1 {
-                MapPolyline(coordinates: route.map(\.clLocation)).stroke(.blue, lineWidth: 4)
+                MapPolyline(coordinates: route.map(\.clLocation)).stroke(Color.haloAmber, lineWidth: 4)
             }
             Marker(title, coordinate: coordinate.clLocation)
+                .tint(Color.haloAmber)
         }
         .id(coordinate)
         .clipShape(RoundedRectangle(cornerRadius: 8))

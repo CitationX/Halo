@@ -25,6 +25,14 @@ cat > "$ICONSET/Contents.json" <<'JSON'
 }
 JSON
 swift Scripts/make-icon.swift "$ICONSET/AppIcon-1024.png" --full-bleed >/dev/null
+mkdir -p Apps/iOS/Assets.xcassets/AccentColor.colorset
+cat > Apps/iOS/Assets.xcassets/AccentColor.colorset/Contents.json <<'JSON'
+{
+  "colors" : [ { "idiom" : "universal", "color" : { "color-space" : "srgb",
+    "components" : { "red" : "0.961", "green" : "0.651", "blue" : "0.137", "alpha" : "1.000" } } } ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}
+JSON
 
 echo "==> Xcode project"
 "$XCODEGEN" generate --spec Apps/iOS/project.yml --quiet

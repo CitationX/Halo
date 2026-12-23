@@ -327,10 +327,10 @@ struct HeadingIndicator: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(.black.opacity(0.5))
+            Circle().fill(Color.haloNight.opacity(0.7))
             // View cone
             ConeShape(halfAngle: .degrees(30))
-                .fill(Color.yellow.opacity(0.55))
+                .fill(Color.haloAmber.opacity(0.6))
                 .rotationEffect(.degrees(Double(yaw)))
             TruckTopShape()
                 .fill(.white, style: FillStyle(eoFill: true))

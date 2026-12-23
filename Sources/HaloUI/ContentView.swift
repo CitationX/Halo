@@ -103,6 +103,7 @@ public struct ContentView: View {
         #if os(macOS)
         .navigationTitle(library.drive?.root.lastPathComponent ?? "Halo")
         #endif
+        .tint(.haloAmber)
         .fileImporter(isPresented: $library.isPickingDrive, allowedContentTypes: [.folder]) { result in
             library.handlePicked(result)
         }
@@ -282,52 +283,74 @@ struct RecordingRow: View {
 
 struct WelcomeView: View {
     #if os(iOS)
-    private let hint = "On iPhone or iPad, plug the drive into the USB-C port, tap Open Drive, and choose it under Locations."
+    private let hint = "Plug the drive into your iPhone or iPad, tap Open Drive, and choose it under Locations."
     #else
-    private let hint = ""
+    private let hint = "Plug in the drive, or choose a folder you copied from it."
     #endif
     @EnvironmentObject private var library: LibraryStore
 
     var body: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "externaldrive.badge.checkmark")
-                .font(.system(size: 56))
-                .foregroundStyle(.secondary)
-            Text("Open your Rivian drive")
-                .font(.title.bold())
-            Text("Plug in the SSD from the center console, or choose a folder you copied from it.\nEverything stays on this device.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-            Button("Open Drive…") { library.chooseDrive() }
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-            if !hint.isEmpty {
-                Text(hint).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        VStack(spacing: 20) {
+            HaloMark()
+                .frame(width: 120, height: 120)
+            VStack(spacing: 6) {
+                Text(HaloText.appName)
+                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                Text(HaloText.tagline)
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
+            Button {
+                library.chooseDrive()
+            } label: {
+                Label("Open Drive", systemImage: "externaldrive.fill")
+                    .font(.headline)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+            Text(hint + " Everything stays on this device.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
+            Spacer().frame(height: 10)
+            Text(HaloText.disclaimer)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
         }
-        .padding(40)
+        .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-// MARK: - Helpers
-
-extension ClipCategory {
-    var color: Color {
-        switch self {
-        case .drive: return .blue
-        case .saved: return .indigo
-        case .gearGuardEvent, .gearGuardOther: return .orange
-        case .gearGuardIncident: return .red
-        case .gearGuardStarred: return .yellow
-        case .incident: return .pink
-        case .launch: return .purple
-        case .export: return .teal
-        case .other: return .gray
+/// The app's mark: a glowing amber ring around a top-down truck, as in the icon.
+struct HaloMark: View {
+    var body: some View {
+        GeometryReader { geo in
+            let s = min(geo.size.width, geo.size.height)
+            ZStack {
+                RoundedRectangle(cornerRadius: s * 0.24, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(hex: 0x1A1F27), .haloNight], startPoint: .top, endPoint: .bottom))
+                Circle()
+                    .stroke(Color.haloAmber, lineWidth: s * 0.07)
+                    .frame(width: s * 0.62, height: s * 0.62)
+                    .shadow(color: .haloAmber.opacity(0.8), radius: s * 0.06)
+                TruckTopShape()
+                    .fill(.white.opacity(0.92), style: FillStyle(eoFill: true))
+                    .frame(width: s * 0.16, height: s * 0.32)
+            }
+            .frame(width: s, height: s)
         }
+        .aspectRatio(1, contentMode: .fit)
     }
 }
+
+// MARK: - Helpers
 
 enum Format {
     static let dayTimeFmt = FloatingTime.formatter("EEE, MMM d · h:mm a")
