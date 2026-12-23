@@ -34,6 +34,18 @@ cat > Apps/iOS/Assets.xcassets/AccentColor.colorset/Contents.json <<'JSON'
 }
 JSON
 
+echo "==> Signing team"
+LOCAL_XCCONFIG="Apps/iOS/Local.xcconfig"
+if [[ ! -f "$LOCAL_XCCONFIG" ]]; then
+  # Keep a team already chosen in Xcode, if the project exists.
+  TEAM=$(grep -m1 -o 'DEVELOPMENT_TEAM = [A-Z0-9]*' Apps/iOS/Halo.xcodeproj/project.pbxproj 2>/dev/null | awk '{print $3}' || true)
+  {
+    echo "// Local settings, not in git. Set your Apple developer team here (Xcode > Signing & Capabilities shows it)."
+    echo "DEVELOPMENT_TEAM = ${TEAM}"
+  } > "$LOCAL_XCCONFIG"
+fi
+grep -q 'DEVELOPMENT_TEAM = [A-Z0-9]' "$LOCAL_XCCONFIG" || echo "    (no team yet: pick one in Xcode under Signing & Capabilities, or set it in $LOCAL_XCCONFIG)"
+
 echo "==> Xcode project"
 "$XCODEGEN" generate --spec Apps/iOS/project.yml --quiet
 echo "==> Done: open Apps/iOS/Halo.xcodeproj"

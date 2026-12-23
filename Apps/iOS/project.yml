@@ -13,6 +13,10 @@ targets:
   Halo:
     type: application
     platform: iOS
+    # Your signing team lives here (not in git). Scripts/generate-ios-project.sh keeps it across regenerations.
+    configFiles:
+      Debug: Local.xcconfig
+      Release: Local.xcconfig
     sources:
       - path: HaloApp.swift
       - path: Assets.xcassets
