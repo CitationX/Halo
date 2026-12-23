@@ -374,4 +374,36 @@ extension VehicleProfile {
         p.calibrated = true
         return p
     }
+
+    /// Writes this profile in the same calibration.json format the marker kit produces,
+    /// so it can be exported, shared and loaded again with `applying(calibrationJSON:)`.
+    public func calibrationJSON(name: String? = nil, method: String = "edited in Halo") throws -> Data {
+        struct Cam: Encodable {
+            var yaw: Float; var pitch: Float; var roll: Float; var position: [Float]; var principalPoint: [Float]
+        }
+        struct File: Encodable {
+            var imageWidth: Float = 960
+            var imageHeight: Float = 768
+            var focalPixels: Float
+            var cubic: Float
+            var cameras: [String: Cam]
+            var bodyMin: [Float]
+            var bodyMax: [Float]
+            var profile: String
+            var name: String?
+            var method: String
+        }
+        var cams: [String: Cam] = [:]
+        for (position, pose) in cameras {
+            cams[position.rawValue] = Cam(yaw: pose.yaw, pitch: pose.pitch, roll: pose.roll,
+                                          position: [pose.position.x, pose.position.y, pose.position.z],
+                                          principalPoint: [pose.principalPoint.x, pose.principalPoint.y])
+        }
+        let file = File(focalPixels: focalAt960, cubic: cubic, cameras: cams,
+                        bodyMin: [bodyMin.x, bodyMin.y, bodyMin.z], bodyMax: [bodyMax.x, bodyMax.y, bodyMax.z],
+                        profile: id, name: name, method: method)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try enc.encode(file)
+    }
 }

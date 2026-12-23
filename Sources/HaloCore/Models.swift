@@ -136,15 +136,20 @@ public struct RecordingMetadata: Hashable, Sendable {
     public var segmentLocations: [Coordinate?]
     /// The car's offset from UTC, worked out from file name time vs. the MP4's UTC creation time.
     public var utcOffsetSeconds: Int?
+    /// Seconds from the start of the recording to the moment that triggered it (the save button,
+    /// a Gear Guard event, an incident). Nil for continuous drives and files without a usable timestamp.
+    public var triggerTime: Double?
 
     public var totalDuration: Double { segmentDurations.reduce(0, +) }
     public var location: Coordinate? { segmentLocations.compactMap { $0 }.first }
     public var route: [Coordinate] { segmentLocations.compactMap { $0 } }
 
-    public init(segmentDurations: [Double], segmentLocations: [Coordinate?], utcOffsetSeconds: Int?) {
+    public init(segmentDurations: [Double], segmentLocations: [Coordinate?], utcOffsetSeconds: Int?,
+                triggerTime: Double? = nil) {
         self.segmentDurations = segmentDurations
         self.segmentLocations = segmentLocations
         self.utcOffsetSeconds = utcOffsetSeconds
+        self.triggerTime = triggerTime
     }
 }
 

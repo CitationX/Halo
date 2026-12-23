@@ -87,15 +87,37 @@ public enum DriveScanner {
         var durations: [Double] = []
         var locations: [Coordinate?] = []
         var offset: Int?
+        var trigger: Double?
+        var elapsed = 0.0
         for seg in recording.segments {
             let info = seg.primaryFile.flatMap { try? MP4Metadata.read(url: $0) }
-            durations.append(info?.duration ?? 0)
+            let duration = info?.duration ?? 0
+            durations.append(duration)
             locations.append(info?.location)
-            if offset == nil, let created = info?.creationDate {
-                offset = utcOffset(floatingStart: seg.floatingStart, utcCreation: created)
+            if let created = info?.creationDate, let segOffset = utcOffset(floatingStart: seg.floatingStart, utcCreation: created) {
+                if offset == nil { offset = segOffset }
+                if recording.category != .drive,
+                   let t = triggerOffset(floatingStart: seg.floatingStart, utcCreation: created,
+                                         utcOffsetSeconds: segOffset, duration: duration) {
+                    trigger = elapsed + t
+                }
             }
+            elapsed += duration
         }
-        return RecordingMetadata(segmentDurations: durations, segmentLocations: locations, utcOffsetSeconds: offset)
+        return RecordingMetadata(segmentDurations: durations, segmentLocations: locations, utcOffsetSeconds: offset,
+                                 triggerTime: trigger)
+    }
+
+    /// Seconds into a clip at which it was triggered.
+    ///
+    /// Saved clips, Incident Cam and Gear Guard clips keep the footage leading up to the trigger plus about
+    /// 14 s after it, and the MP4's UTC creation time is the trigger moment (1 s resolution): across real
+    /// clips of 30 to 120 s it always lands about 14 s before the end.
+    public static func triggerOffset(floatingStart: Date, utcCreation: Date, utcOffsetSeconds: Int, duration: Double) -> Double? {
+        let localCreation = utcCreation.addingTimeInterval(TimeInterval(utcOffsetSeconds))
+        let t = localCreation.timeIntervalSince(floatingStart)
+        guard duration > 0, t > 0, t <= duration + 1 else { return nil }
+        return min(t, duration)
     }
 
     /// The file name holds local time; the MP4 header holds UTC (written when the file was finished,

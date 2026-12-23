@@ -33,3 +33,18 @@ import Testing
         _ = try VehicleProfile.r1s.applying(calibrationJSON: Data("{\"hello\": 1}".utf8))
     }
 }
+
+@Test func profileRoundTripsThroughCalibrationFile() throws {
+    var edited = VehicleProfile.r1s
+    edited.cameras[.sideLeft]?.yaw += 1.3
+    edited.cameras[.sideLeft]?.principalPoint = SIMD2(1.5, -2)
+    edited.focalAt960 = 330
+    let data = try edited.calibrationJSON(name: "My R1S")
+    let back = try VehicleProfile.r1s.applying(calibrationJSON: data)
+    #expect(back.focalAt960 == 330)
+    #expect(back.cubic == edited.cubic)
+    for cam in [CameraPosition.frontCenter, .rearCenter, .sideLeft, .sideRight] {
+        #expect(back.cameras[cam] == edited.cameras[cam])
+    }
+    #expect(back.bodyMin == edited.bodyMin && back.bodyMax == edited.bodyMax)
+}

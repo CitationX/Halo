@@ -225,24 +225,33 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
 
 struct SphereScreen: View {
     @EnvironmentObject private var player: SyncedPlayer
+    @ObservedObject private var store = ProfileStore.shared
     @State private var viewState = SphereViewState()
     @State private var showAdjust = false
 
-    @AppStorage("surround.vehicle") private var vehicleID: String = VehicleProfile.r1s.id
     @AppStorage("surround.groundRadius") private var groundRadius: Double = 8
     @AppStorage("surround.seamSharpness") private var seamSharpness: Double = 4
     @AppStorage("surround.eyeHeight") private var eyeHeight: Double = 1.6
     @State private var importingCalibration = false
+    @State private var exportingCalibration = false
+    @State private var exportDocument = CalibrationDocument(data: Data())
     @State private var calibrationMessage: String?
-    /// Bumped when a custom calibration is loaded or removed, so the view re-reads it.
-    @State private var calibrationRevision = 0
+    @State private var renaming = false
+    @State private var newName = ""
+    @State private var confirmDelete = false
+    /// While fine-tuning: the profile being edited (shown live) and which custom profile it belongs to.
+    @State private var draft: VehicleProfile?
+    @State private var draftOwner: UUID?
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
 
     private var settings: SurroundSettings {
         var s = SurroundSettings()
-        _ = calibrationRevision
-        s.profile = CalibrationStore.profile(for: vehicleID)
+        s.profile = draft ?? store.activeProfile
         s.groundRadius = Float(groundRadius)
-        s.seamSharpness = Float(seamSharpness)
+        // Hard seams while fine-tuning, so any mismatch is easy to see.
+        s.seamSharpness = draft != nil ? 14 : Float(seamSharpness)
         s.eyeHeight = Float(eyeHeight)
         return s
     }
@@ -254,16 +263,36 @@ struct SphereScreen: View {
                 HeadingIndicator(yaw: viewState.yaw)
                     .padding(10)
             }
-            .overlay(alignment: .bottom) { controls.padding(10) }
+            .overlay(alignment: .bottom) {
+                if draft == nil { controls.padding(10) }
+            }
+            .overlay(alignment: editorAlignment) {
+                if draft != nil { editor.padding(10) }
+            }
             .fileImporter(isPresented: $importingCalibration, allowedContentTypes: [.json]) { result in
                 switch result {
                 case .success(let url):
-                    calibrationMessage = CalibrationStore.importFile(url, for: vehicleID)
-                    calibrationRevision += 1
+                    calibrationMessage = store.importFile(url)
                     showAdjust = true
                 case .failure(let error):
                     calibrationMessage = error.localizedDescription
                 }
+            }
+            .fileExporter(isPresented: $exportingCalibration, document: exportDocument, contentType: .json,
+                          defaultFilename: (store.activeCustom?.name ?? "calibration") + ".json") { result in
+                if case .failure(let error) = result { calibrationMessage = error.localizedDescription }
+            }
+            .alert("Rename profile", isPresented: $renaming) {
+                TextField("Name", text: $newName)
+                Button("Rename") { if let id = store.activeCustom?.id { store.rename(id, to: newName) } }
+                Button("Cancel", role: .cancel) {}
+            }
+            .confirmationDialog("Delete “\(store.activeCustom?.name ?? "")”?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete Profile", role: .destructive) {
+                    if let id = store.activeCustom?.id { store.delete(id) }
+                }
+            } message: {
+                Text("The 360° view goes back to the built-in calibration. Export it first if you may want it again.")
             }
             .overlay(alignment: .topLeading) {
                 Text(Self.hint)
@@ -300,35 +329,57 @@ struct SphereScreen: View {
     private var adjustPanel: some View {
         Form {
             Section {
-                Picker("Vehicle", selection: $vehicleID) {
-                    ForEach(VehicleProfile.all) { p in
-                        Text(p.calibrated ? p.name : "\(p.name) (estimated)").tag(p.id)
+                Picker("Profile", selection: $store.activeID) {
+                    Section("Built-in") {
+                        ForEach(VehicleProfile.all) { p in
+                            Text(p.calibrated ? p.name : "\(p.name) (estimated)").tag(ProfileStore.builtinID(p.id))
+                        }
+                    }
+                    if !store.custom.isEmpty {
+                        Section("Your profiles") {
+                            ForEach(store.custom) { c in
+                                Text(c.name).tag(c.id.uuidString)
+                            }
+                        }
                     }
                 }
-            } footer: {
-                if !VehicleProfile.named(vehicleID).calibrated && !CalibrationStore.hasCustom(vehicleID) {
-                    Text("Camera positions for this model come from its published size; angles are borrowed from the R1S until it's calibrated on real footage.")
-                        .font(.caption).foregroundStyle(.secondary)
+                Button {
+                    showAdjust = false
+                    beginFineTune()
+                } label: {
+                    Label("Fine-tune Alignment…", systemImage: "scope")
                 }
-            }
-            Section {
-                LabeledContent("Calibration") {
-                    Text(CalibrationStore.hasCustom(vehicleID) ? "Your vehicle" : "Built-in")
-                        .foregroundStyle(CalibrationStore.hasCustom(vehicleID) ? Color.haloAmber : .secondary)
-                }
-                Button("Load Calibration File…") {
+                Button {
                     showAdjust = false
                     importingCalibration = true
+                } label: {
+                    Label("Import Calibration File…", systemImage: "square.and.arrow.down")
                 }
-                if CalibrationStore.hasCustom(vehicleID) {
-                    Button("Use Built-in Calibration", role: .destructive) {
-                        CalibrationStore.remove(for: vehicleID)
-                        calibrationRevision += 1
-                        calibrationMessage = nil
-                    }
+                if let c = store.activeCustom {
+                    Button {
+                        newName = c.name
+                        showAdjust = false
+                        renaming = true
+                    } label: { Label("Rename…", systemImage: "pencil") }
+                    Button {
+                        if let data = store.exportData(c.id) {
+                            exportDocument = CalibrationDocument(data: data)
+                            showAdjust = false
+                            exportingCalibration = true
+                        }
+                    } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+                    Button {
+                        store.duplicateActive()
+                    } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+                    Button(role: .destructive) {
+                        showAdjust = false
+                        confirmDelete = true
+                    } label: { Label("Delete Profile…", systemImage: "trash") }
                 }
+            } header: {
+                Text("Camera calibration")
             } footer: {
-                Text(calibrationMessage ?? "Load the calibration.json made with the printed-marker kit for your own vehicle.")
+                Text(profileFooter)
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("View") {
@@ -342,6 +393,49 @@ struct SphereScreen: View {
         }
         .formStyle(.grouped)
         .frame(width: 360)
+    }
+
+    private var profileFooter: String {
+        if let message = calibrationMessage { return message }
+        if let c = store.activeCustom {
+            return "\(c.source) · changed \(c.modified.formatted(date: .abbreviated, time: .shortened))"
+        }
+        if !store.activeProfile.calibrated {
+            return "Positions come from this model's published size; angles are borrowed from the R1S. Fine-tune it, or use the printed-marker kit, for your own vehicle."
+        }
+        return "Fine-tune makes your own copy to adjust. Import adds a calibration.json from the printed-marker kit."
+    }
+
+    // MARK: Fine-tuning
+
+    private var editorAlignment: Alignment {
+        #if os(iOS)
+        if sizeClass == .compact { return .bottom }
+        #endif
+        return .trailing
+    }
+
+    /// Starts fine-tuning. A built-in profile is copied first, so the original stays untouched.
+    private func beginFineTune() {
+        calibrationMessage = nil
+        if store.activeCustom == nil { store.duplicateActive() }
+        guard let c = store.activeCustom, let p = c.profile else { return }
+        draftOwner = c.id
+        draft = p
+    }
+
+    private var editor: some View {
+        CalibrationEditor(
+            name: store.activeCustom?.name ?? "",
+            draft: Binding(get: { draft ?? store.activeProfile }, set: { draft = $0 }),
+            original: store.activeCustom?.profile ?? store.activeProfile,
+            onLookAt: { yaw in withAnimation { viewState.yaw = yaw; viewState.pitch = -20 } },
+            onCancel: { draft = nil; draftOwner = nil },
+            onSave: {
+                if let id = draftOwner, let d = draft { store.update(id, with: d) }
+                draft = nil
+                draftOwner = nil
+            })
     }
 
     private func slider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ fmt: String) -> some View {

@@ -330,10 +330,7 @@ struct TransportBar: View {
 
     var body: some View {
         VStack(spacing: compact ? 6 : 8) {
-            Slider(value: Binding(get: { player.currentTime }, set: { player.scrub(to: $0) }),
-                   in: 0...max(player.duration, 0.1),
-                   onEditingChanged: { editing in editing ? player.beginScrub() : player.endScrub() })
-                .controlSize(.small)
+            Scrubber(trigger: metadata?.triggerTime)
 
             if compact {
                 HStack {
@@ -361,6 +358,16 @@ struct TransportBar: View {
                     Spacer()
                     controls
                     Spacer()
+                    if let trigger = metadata?.triggerTime {
+                        Button {
+                            player.seek(to: max(0, trigger - Scrubber.leadIn))
+                        } label: {
+                            Label("Trigger", systemImage: "bolt.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .keyboardShortcut("t", modifiers: [])
+                        .help("Jump to \(Int(Scrubber.leadIn)) s before the moment that triggered this recording (T)")
+                    }
                     speedMenu
                     Text("\(Format.duration(player.currentTime)) / \(Format.duration(player.duration))")
                         .font(.system(.body, design: .monospaced))
@@ -373,9 +380,9 @@ struct TransportBar: View {
 
     private var controls: some View {
         HStack(spacing: compact ? 16 : 14) {
-            Button { player.skip(seconds: -10) } label: { Image(systemName: "gobackward.10") }
+            Button { player.skip(seconds: -5) } label: { Image(systemName: "gobackward.5") }
                 .keyboardShortcut(.leftArrow, modifiers: .shift)
-                .help("Back 10 seconds (⇧←)")
+                .help("Back 5 seconds (⇧←)")
             Button { player.step(frames: -1) } label: { Image(systemName: "backward.frame.fill") }
                 .keyboardShortcut(.leftArrow, modifiers: [])
                 .help("Previous frame (←)")
@@ -392,9 +399,9 @@ struct TransportBar: View {
             Button { player.step(frames: 1) } label: { Image(systemName: "forward.frame.fill") }
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .help("Next frame (→)")
-            Button { player.skip(seconds: 10) } label: { Image(systemName: "goforward.10") }
+            Button { player.skip(seconds: 5) } label: { Image(systemName: "goforward.5") }
                 .keyboardShortcut(.rightArrow, modifiers: .shift)
-                .help("Forward 10 seconds (⇧→)")
+                .help("Forward 5 seconds (⇧→)")
         }
         .buttonStyle(.borderless)
         .font(.title3)
