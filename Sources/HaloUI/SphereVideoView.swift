@@ -269,6 +269,15 @@ struct SphereScreen: View {
             .overlay(alignment: editorAlignment) {
                 if draft != nil { editor.padding(10) }
             }
+            .onChange(of: draft != nil) { _, editing in store.isFineTuning = editing }
+            .onDisappear { store.isFineTuning = false }
+            .task {
+                // Launch with "-HaloOpenFineTune YES" to open the editor straight away (screenshots, testing).
+                if UserDefaults.standard.bool(forKey: "HaloOpenFineTune"), draft == nil {
+                    try? await Task.sleep(for: .seconds(1))
+                    beginFineTune()
+                }
+            }
             .fileImporter(isPresented: $importingCalibration, allowedContentTypes: [.json]) { result in
                 switch result {
                 case .success(let url):

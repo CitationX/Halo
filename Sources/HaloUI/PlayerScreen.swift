@@ -28,12 +28,18 @@ struct PlayerScreen: View {
     @EnvironmentObject private var player: SyncedPlayer
     @State private var focused: CameraPosition?
     @AppStorage("cameraDisplayMode") private var displayMode: CameraDisplayMode = .layout
+    @ObservedObject private var profiles = ProfileStore.shared
+    /// Width of this screen, to switch to the stacked controls when the wide row wouldn't fit
+    /// (iPad in portrait or split screen, a narrow Mac window).
+    @State private var width: CGFloat = 2000
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
-    private var compact: Bool { sizeClass == .compact }
+    private var compact: Bool { sizeClass == .compact || width < 980 }
     #else
-    private let compact = false
+    private var compact: Bool { width < 900 }
     #endif
+    /// While fine-tuning on a narrow screen, the controls step aside for the 360° view.
+    private var hideTransport: Bool { compact && profiles.isFineTuning && displayMode == .sphere }
 
     /// 360° needs at least two of the four surround cameras.
     private var canShowSphere: Bool {
@@ -58,7 +64,9 @@ struct PlayerScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.haloNight)
             Divider()
-            if compact {
+            if hideTransport {
+                EmptyView()
+            } else if compact {
                 VStack(spacing: 10) {
                     TransportBar(recording: recording, metadata: metadata)
                     if let meta = metadata, let loc = meta.location {
@@ -79,6 +87,11 @@ struct PlayerScreen: View {
             }
         }
         .environment(\.isCompact, compact)
+        .background(GeometryReader { geo in
+            Color.clear
+                .onAppear { width = geo.size.width }
+                .onChange(of: geo.size.width) { _, w in width = w }
+        })
         .onChange(of: recording.id) { _, _ in focused = nil }
         #if os(iOS)
         .navigationTitle(Format.dayAndTime(recording.floatingStart))

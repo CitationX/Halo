@@ -24,6 +24,8 @@ final class ProfileStore: ObservableObject {
     static let shared = ProfileStore()
 
     @Published private(set) var custom: [CalibrationProfile] = []
+    /// True while the fine-tune panel is open (the player gives the 360° view more room).
+    @Published var isFineTuning = false
     /// "builtin:R1S" for a built-in profile, or a custom profile's UUID string.
     @Published var activeID: String {
         didSet { UserDefaults.standard.set(activeID, forKey: Self.activeKey) }
