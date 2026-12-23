@@ -18,7 +18,9 @@ let package = Package(
         // Metal renderer for the 360° surround view, plus vehicle camera profiles.
         .target(name: "HaloRender", dependencies: ["HaloCore"]),
         // Screens, synced playback and the library, shared by the Mac and iOS apps.
-        .target(name: "HaloUI", dependencies: ["HaloCore", "HaloRender"]),
+        .target(name: "HaloUI", dependencies: ["HaloCore", "HaloRender"],
+                // Short sample clip shown with "Try Sample Videos" (made by Scripts/make_sample.py).
+                resources: [.copy("Resources/SampleDrive")]),
         // The macOS app (packaged by Scripts/package-app.sh). The iOS app lives in Apps/iOS.
         .executableTarget(name: "HaloMac", dependencies: ["HaloUI"]),
         // Command-line scanner, handy for checking a drive without the UI.

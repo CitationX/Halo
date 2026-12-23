@@ -189,7 +189,21 @@ struct DriveHeader: View {
     @EnvironmentObject private var library: LibraryStore
 
     var body: some View {
-        if let drive = library.drive {
+        if library.isSample {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Sample videos", systemImage: "play.rectangle.on.rectangle.fill")
+                    .font(.headline)
+                    .foregroundStyle(Color.haloAmber)
+                Text("A short saved clip from all four cameras. Plug in your drive to see your own.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Close Sample") { library.close() }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+        } else if let drive = library.drive {
             VStack(alignment: .leading, spacing: 3) {
                 Label(drive.root.lastPathComponent, systemImage: "externaldrive.fill")
                     .font(.headline)
@@ -312,6 +326,17 @@ struct WelcomeView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
+            if LibraryStore.sampleDriveURL != nil {
+                Button {
+                    library.openSample()
+                } label: {
+                    Label("Try Sample Videos", systemImage: "play.rectangle.on.rectangle")
+                        .padding(.horizontal, 6)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .help("A short clip from all four cameras, to try Halo without a drive")
+            }
             Text(hint + " Everything stays on this device.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

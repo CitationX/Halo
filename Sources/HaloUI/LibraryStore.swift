@@ -22,6 +22,11 @@ public final class LibraryStore: ObservableObject {
     /// then the last drive opened.
     public func openInitialDrive() {
         guard drive == nil else { return }
+        // Launch with "-HaloOpenSample YES" to start on the sample (screenshots, App Review notes).
+        if UserDefaults.standard.bool(forKey: "HaloOpenSample") {
+            openSample()
+            return
+        }
         let fm = FileManager.default
         let args = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
         if let path = args.first, fm.fileExists(atPath: path) {
@@ -47,6 +52,34 @@ public final class LibraryStore: ObservableObject {
 
     public func chooseDrive() { isPickingDrive = true }
 
+    /// True while the built-in sample is open rather than a real drive.
+    @Published public private(set) var isSample = false
+
+    /// The sample clip shipped inside the app, laid out like a real drive.
+    public static var sampleDriveURL: URL? {
+        Bundle.module.url(forResource: "SampleDrive", withExtension: nil)
+    }
+
+    public func openSample() {
+        guard let url = Self.sampleDriveURL else {
+            errorMessage = "The sample videos are missing from this build."
+            return
+        }
+        open(url)
+    }
+
+    /// Back to the welcome screen (used to leave the sample).
+    public func close() {
+        scopedURL?.stopAccessingSecurityScopedResource()
+        scopedURL = nil
+        drive = nil
+        recordings = []
+        metadata = [:]
+        isScanning = false
+        isSample = false
+        errorMessage = nil
+    }
+
     public func rescan() {
         if let root = drive?.root { open(root) }
     }
@@ -69,9 +102,11 @@ public final class LibraryStore: ObservableObject {
         recordings = []
         metadata = [:]
         isScanning = true
+        isSample = url.standardizedFileURL == Self.sampleDriveURL?.standardizedFileURL
         errorMessage = info.looksLikeRivianDrive ? nil :
             "This folder doesn't look like a Rivian drive (no RoadCam, GearGuardVideo or riv_video_data.txt). Showing any Rivian video files found inside it."
-        saveBookmark(for: url)
+        // Remember real drives only, so the app doesn't reopen the sample next time.
+        if !isSample { saveBookmark(for: url) }
 
         Task {
             let found = await Task.detached(priority: .userInitiated) { DriveScanner.scan(root: url) }.value

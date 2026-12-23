@@ -19,6 +19,10 @@ echo "==> Creating app bundle"
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 cp "$BIN" "$OUT/Contents/MacOS/$EXEC"
+# Swift package resources (the sample videos) live in Halo_*.bundle next to the binary.
+for b in "$(dirname "$BIN")"/Halo_*.bundle(N); do
+  cp -R "$b" "$OUT/Contents/Resources/"
+done
 
 echo "==> Making icon"
 ICON_WORK="build/icon-work"
