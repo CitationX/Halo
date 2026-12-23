@@ -46,6 +46,15 @@ PROFILES = {
         "bodyMin": [-1.02, 0.0, -2.70],
         "bodyMax": [1.02, 1.90, 2.65],
     },
+    # R2: about 4,715 mm long, 1,905 mm wide. Estimated positions.
+    "R2": {
+        "frontCenter": [0.0, 0.62, 2.30],
+        "rearCenter": [0.0, 0.95, -2.33],
+        "sideLeft": [-1.00, 1.05, 0.85],
+        "sideRight": [1.00, 1.05, 0.85],
+        "bodyMin": [-0.94, 0.0, -2.31],
+        "bodyMax": [0.94, 1.75, 2.26],
+    },
 }
 PROFILE = os.environ.get("RIVIAN_PROFILE", "R1S")
 CAM_POS = {c: np.array(PROFILES[PROFILE][c]) for c in ["frontCenter", "rearCenter", "sideLeft", "sideRight"]}

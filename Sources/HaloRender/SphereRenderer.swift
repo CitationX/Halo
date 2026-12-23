@@ -15,12 +15,15 @@ public struct VehicleCameraPose: Equatable, Sendable {
     public var roll: Float
     /// Metres. x = right, y = up, z = forward; origin on the ground under the middle of the vehicle.
     public var position: SIMD3<Float>
+    /// Offset of the lens centre from the image centre, in pixels of a 960-px-wide image.
+    public var principalPoint: SIMD2<Float>
 
-    public init(yaw: Float, pitch: Float, roll: Float, position: SIMD3<Float>) {
+    public init(yaw: Float, pitch: Float, roll: Float, position: SIMD3<Float>, principalPoint: SIMD2<Float> = .zero) {
         self.yaw = yaw
         self.pitch = pitch
         self.roll = roll
         self.position = position
+        self.principalPoint = principalPoint
     }
 }
 
@@ -155,6 +158,7 @@ struct SurroundCamParams {
     var position: SIMD4<Float>
     var lens: SIMD4<Float>     // focal (px), cubic, max theta (rad), max radius (px)
     var extra: SIMD4<Float>    // texture width, height, enabled, unused
+    var center: SIMD4<Float>   // lens centre offset from the image centre (px), unused, unused
 }
 
 /// Renders the four fisheye cameras as one surround view.
@@ -239,7 +243,8 @@ public final class SphereRenderer {
             axisX: SIMD4(x, 0), axisY: SIMD4(y, 0), axisZ: SIMD4(z, 0),
             position: SIMD4(pose.position, 1),
             lens: SIMD4(profile.focalAt960 * scale, profile.cubic, 100 * .pi / 180, w / 2 * 0.97),
-            extra: SIMD4(w, h, enabled, 0))
+            extra: SIMD4(w, h, enabled, 0),
+            center: SIMD4(pose.principalPoint.x * scale, pose.principalPoint.y * scale, 0, 0))
     }
 
     static let shaderSource = """
@@ -258,7 +263,7 @@ public final class SphereRenderer {
     }
 
     struct Uniforms { float4 viewX; float4 viewY; float4 viewZ; float4 params; float4 eye; float4 bodyMin; float4 bodyMax; };
-    struct Cam { float4 axisX; float4 axisY; float4 axisZ; float4 position; float4 lens; float4 extra; };
+    struct Cam { float4 axisX; float4 axisY; float4 axisZ; float4 position; float4 lens; float4 extra; float4 center; };
 
     // Where a view ray meets the bowl: flat ground inside radius R, a vertical wall at R beyond that.
     static float3 bowlPoint(float3 eye, float3 d, float R) {
@@ -295,7 +300,7 @@ public final class SphereRenderer {
         float2 dir = float2(cx, cy);
         float len = length(dir);
         dir = len > 1e-6 ? dir / len : float2(0.0);
-        float2 uv = (c.extra.xy * 0.5 + dir * r) / c.extra.xy;
+        float2 uv = (c.extra.xy * 0.5 + c.center.xy + dir * r) / c.extra.xy;
         if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return;
         float edge = smoothstep(0.0, 0.03, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)))
                    * smoothstep(0.0, 0.05, 1.0 - r / c.lens.w);
@@ -340,7 +345,10 @@ extension VehicleProfile {
     /// Applies a calibration.json written by Scripts/calibrate_surround.py or refine_surround.py
     /// (lens, camera angles and positions) on top of this profile.
     public func applying(calibrationJSON data: Data) throws -> VehicleProfile {
-        struct Cam: Decodable { var yaw: Float; var pitch: Float; var roll: Float; var position: [Float] }
+        struct Cam: Decodable {
+            var yaw: Float; var pitch: Float; var roll: Float; var position: [Float]
+            var principalPoint: [Float]?
+        }
         struct File: Decodable {
             var focalPixels: Float
             var cubic: Float
@@ -350,13 +358,16 @@ extension VehicleProfile {
             var bodyMax: [Float]?
         }
         let file = try JSONDecoder().decode(File.self, from: data)
+        let to960 = 960 / (file.imageWidth ?? 960)
         var p = self
-        p.focalAt960 = file.focalPixels * 960 / (file.imageWidth ?? 960)
+        p.focalAt960 = file.focalPixels * to960
         p.cubic = file.cubic
         for (name, cam) in file.cameras {
             guard let position = CameraPosition(fileToken: name), cam.position.count == 3 else { continue }
+            let pp = cam.principalPoint.flatMap { $0.count == 2 ? SIMD2($0[0], $0[1]) * to960 : nil } ?? .zero
             p.cameras[position] = VehicleCameraPose(yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll,
-                                                    position: SIMD3(cam.position[0], cam.position[1], cam.position[2]))
+                                                    position: SIMD3(cam.position[0], cam.position[1], cam.position[2]),
+                                                    principalPoint: pp)
         }
         if let b = file.bodyMin, b.count == 3 { p.bodyMin = SIMD3(b[0], b[1], b[2]) }
         if let b = file.bodyMax, b.count == 3 { p.bodyMax = SIMD3(b[0], b[1], b[2]) }

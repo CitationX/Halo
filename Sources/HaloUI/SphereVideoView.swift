@@ -232,10 +232,15 @@ struct SphereScreen: View {
     @AppStorage("surround.groundRadius") private var groundRadius: Double = 8
     @AppStorage("surround.seamSharpness") private var seamSharpness: Double = 4
     @AppStorage("surround.eyeHeight") private var eyeHeight: Double = 1.6
+    @State private var importingCalibration = false
+    @State private var calibrationMessage: String?
+    /// Bumped when a custom calibration is loaded or removed, so the view re-reads it.
+    @State private var calibrationRevision = 0
 
     private var settings: SurroundSettings {
         var s = SurroundSettings()
-        s.profile = VehicleProfile.named(vehicleID)
+        _ = calibrationRevision
+        s.profile = CalibrationStore.profile(for: vehicleID)
         s.groundRadius = Float(groundRadius)
         s.seamSharpness = Float(seamSharpness)
         s.eyeHeight = Float(eyeHeight)
@@ -250,6 +255,16 @@ struct SphereScreen: View {
                     .padding(10)
             }
             .overlay(alignment: .bottom) { controls.padding(10) }
+            .fileImporter(isPresented: $importingCalibration, allowedContentTypes: [.json]) { result in
+                switch result {
+                case .success(let url):
+                    calibrationMessage = CalibrationStore.importFile(url, for: vehicleID)
+                    calibrationRevision += 1
+                    showAdjust = true
+                case .failure(let error):
+                    calibrationMessage = error.localizedDescription
+                }
+            }
             .overlay(alignment: .topLeading) {
                 Text(Self.hint)
                     .font(.caption)
@@ -291,10 +306,30 @@ struct SphereScreen: View {
                     }
                 }
             } footer: {
-                if !VehicleProfile.named(vehicleID).calibrated {
+                if !VehicleProfile.named(vehicleID).calibrated && !CalibrationStore.hasCustom(vehicleID) {
                     Text("Camera positions for this model come from its published size; angles are borrowed from the R1S until it's calibrated on real footage.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+            }
+            Section {
+                LabeledContent("Calibration") {
+                    Text(CalibrationStore.hasCustom(vehicleID) ? "Your vehicle" : "Built-in")
+                        .foregroundStyle(CalibrationStore.hasCustom(vehicleID) ? Color.haloAmber : .secondary)
+                }
+                Button("Load Calibration File…") {
+                    showAdjust = false
+                    importingCalibration = true
+                }
+                if CalibrationStore.hasCustom(vehicleID) {
+                    Button("Use Built-in Calibration", role: .destructive) {
+                        CalibrationStore.remove(for: vehicleID)
+                        calibrationRevision += 1
+                        calibrationMessage = nil
+                    }
+                }
+            } footer: {
+                Text(calibrationMessage ?? "Load the calibration.json made with the printed-marker kit for your own vehicle.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("View") {
                 slider("Ground distance", $groundRadius, 3...25, "%.0f m")

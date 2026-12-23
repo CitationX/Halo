@@ -57,5 +57,31 @@ Tests: `swift test`. Set `HALO_DEBUG=1` to log playback diagnostics.
 ## Calibration
 
 `Scripts/calibrate_surround.py` fits each camera's yaw / pitch / roll and the shared fisheye lens so that
-neighbouring cameras agree where they overlap. The R1S profile in `HaloRender` came from 16 frame sets of
-real footage; R1T and R2 use published dimensions with R1S angles until calibrated.
+neighbouring cameras agree where they overlap (`Scripts/refine_surround.py` weights the road near the
+vehicle). The built-in R1S profile in `HaloRender` came from 40 frame sets of real footage; R1T and R2 use
+published dimensions with R1S angles until calibrated.
+
+### Printed-marker calibration (your own vehicle)
+
+One-time Python setup (kept inside `build/`):
+
+```sh
+uv venv build/calib-venv && VIRTUAL_ENV=build/calib-venv uv pip install -r Scripts/requirements-calibration.txt
+```
+
+1. Make the kit: `build/calib-venv/bin/python Scripts/marker_layout.py build/markers.pdf --vehicle R1S`.
+   Print all pages at 100% ("Actual size"); the black squares must measure 180 mm.
+2. Follow page 1: tape a box around the vehicle (FRONT / REAR lines at the bumpers, LEFT / RIGHT lines at
+   the outside of the tyres), then tape the 16 markers at the printed distances, arrows to the front.
+3. Save a Road Cam clip with the vehicle still and nobody walking around. Note its time.
+4. Solve:
+   ```sh
+   build/calib-venv/bin/python Scripts/marker_calibrate.py /Volumes/<drive> <MM_DD_YY_HHMMSS> \
+       --vehicle R1S --box-length-cm <front-to-rear> --box-width-cm <left-to-right> --out build/my-calibration
+   ```
+   Check `build/my-calibration/detections_*.jpg` (green = found, red = fitted) and any warnings.
+5. In Halo: 360° view → Adjust → **Load Calibration File…** → `calibration.json`.
+
+`Scripts/test_marker_calibration.py` checks the whole chain on synthetic footage. Over four random setups
+with sheets up to 3 cm off their marks, neighbouring cameras placed the same ground point 0.9–2.1 cm apart
+(median) after calibration, versus 34–102 cm before.
