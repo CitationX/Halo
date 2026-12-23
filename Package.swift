@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "HaloCore", targets: ["HaloCore"]),
         .library(name: "HaloRender", targets: ["HaloRender"]),
         .library(name: "HaloUI", targets: ["HaloUI"]),
-        .executable(name: "Halo", targets: ["HaloMac"]),
+        .executable(name: "HaloMac", targets: ["HaloMac"]),
         .executable(name: "ggscan", targets: ["ggscan"]),
         .executable(name: "ggrender", targets: ["ggrender"]),
     ],

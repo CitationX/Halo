@@ -251,7 +251,7 @@ struct SphereScreen: View {
             }
             .overlay(alignment: .bottom) { controls.padding(10) }
             .overlay(alignment: .topLeading) {
-                Text("Drag to look around · scroll to zoom · double-click to level")
+                Text(Self.hint)
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.8))
                     .padding(.horizontal, 8)
@@ -260,6 +260,12 @@ struct SphereScreen: View {
                     .padding(10)
             }
     }
+
+    #if os(macOS)
+    static let hint = "Drag to look around · scroll to zoom · double-click to level"
+    #else
+    static let hint = "Drag to look around · pinch to zoom · double-tap to level"
+    #endif
 
     private var controls: some View {
         HStack(spacing: 6) {

@@ -78,13 +78,16 @@ private struct SelectedClipCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: recording.category.symbolName)
-                .font(.title2)
-                .foregroundStyle(recording.category.color)
+            ThumbnailImage(kind: .frame, recording: recording, location: nil,
+                           placeholderSymbol: recording.category.symbolName)
+                .frame(width: 90, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
+                Label(recording.category.displayName, systemImage: recording.category.symbolName)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(recording.category.color)
                 Text(Format.full(recording.floatingStart)).font(.headline)
-                Text([recording.category.displayName,
-                      metadata.map { Format.duration($0.totalDuration) },
+                Text([metadata.map { Format.duration($0.totalDuration) },
                       recording.cameras.count == 1 ? recording.cameras[0].displayName + " cam" : "\(recording.cameras.count) cameras"]
                     .compactMap { $0 }.joined(separator: " · "))
                     .font(.caption)

@@ -116,8 +116,10 @@ public struct ContentView: View {
         }
         .onChange(of: library.recordings) { _, recs in
             guard !recs.contains(where: { $0.id == selection }) else { return }
-            // On a phone, opening a clip pushes a new screen, so don't open one by surprise.
-            selection = compact ? nil : recs.first?.id
+            // On a phone, opening a clip pushes a new screen, so don't open one by surprise
+            // (launch with "-HaloOpenFirst YES" to do it anyway, e.g. for screenshots).
+            let openFirst = !compact || UserDefaults.standard.bool(forKey: "HaloOpenFirst")
+            selection = openFirst ? recs.first?.id : nil
         }
     }
 }
@@ -219,34 +221,60 @@ struct RecordingRow: View {
     let metadata: RecordingMetadata?
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: recording.category.symbolName)
-                .foregroundStyle(recording.category.color)
-                .frame(width: 20)
+        HStack(spacing: 12) {
+            ThumbnailImage(kind: .frame, recording: recording, location: nil,
+                           placeholderSymbol: recording.category.symbolName)
+                .frame(width: 104, height: 69)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(alignment: .topLeading) {
+                    Image(systemName: recording.category.symbolName)
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 20, height: 20)
+                        .background(recording.category.color, in: Circle())
+                        .padding(4)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if let d = metadata?.totalDuration, d > 0 {
+                        Text(Format.duration(d))
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(.black.opacity(0.65), in: Capsule())
+                            .padding(4)
+                    }
+                }
+
             VStack(alignment: .leading, spacing: 2) {
-                Text(Format.dayAndTime(recording.floatingStart))
-                    .lineLimit(1)
+                Text(Format.time(recording.floatingStart))
+                    .font(.headline)
+                Text(Format.day(recording.floatingStart))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .foregroundStyle(.tertiary)
             }
-            Spacer(minLength: 0)
-            if metadata?.location != nil {
-                Image(systemName: "mappin.circle.fill")
-                    .foregroundStyle(.secondary)
-                    .help("Has location")
+            .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            if let loc = metadata?.location {
+                ThumbnailImage(kind: .map, recording: recording, location: loc, placeholderSymbol: "map")
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+                    .help("Where this was recorded")
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
     }
 
     private var subtitle: String {
-        var parts = [recording.category.displayName]
-        if let d = metadata?.totalDuration, d > 0 { parts.append(Format.duration(d)) }
         let cams = recording.cameras
-        parts.append(cams.count == 1 ? cams[0].displayName + " cam" : "\(cams.count) cams")
-        return parts.joined(separator: " · ")
+        let camText = cams.count == 1 ? cams[0].displayName + " cam" : "\(cams.count) cams"
+        return recording.category.displayName + " · " + camText
     }
 }
 
@@ -306,7 +334,12 @@ enum Format {
     static let fullFmt = FloatingTime.formatter("EEEE, MMMM d, yyyy · h:mm a")
     static let clockFmt = FloatingTime.formatter("h:mm:ss a")
 
+    static let timeFmt = FloatingTime.formatter("h:mm a")
+    static let dayFmt = FloatingTime.formatter("EEE, MMM d")
+
     static func dayAndTime(_ d: Date) -> String { dayTimeFmt.string(from: d) }
+    static func time(_ d: Date) -> String { timeFmt.string(from: d) }
+    static func day(_ d: Date) -> String { dayFmt.string(from: d) }
     static func full(_ d: Date) -> String { fullFmt.string(from: d) }
     static func clock(_ d: Date) -> String { clockFmt.string(from: d) }
 

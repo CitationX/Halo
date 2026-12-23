@@ -33,7 +33,7 @@ Halo is an independent project and is not affiliated with or endorsed by Rivian.
 macOS app:
 
 ```sh
-swift run Halo /path/to/drive          # run from source
+swift run HaloMac /path/to/drive          # run from source
 Scripts/package-app.sh                 # build/Halo.app
 ```
 

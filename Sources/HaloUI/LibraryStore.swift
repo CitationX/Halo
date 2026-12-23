@@ -18,7 +18,7 @@ public final class LibraryStore: ObservableObject {
 
     public init() {}
 
-    /// Command-line path first (for `swift run Halo <path>`), then a plugged-in Rivian drive (Mac),
+    /// Command-line path first (for `swift run HaloMac <path>`), then a plugged-in Rivian drive (Mac),
     /// then the last drive opened.
     public func openInitialDrive() {
         guard drive == nil else { return }

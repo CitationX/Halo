@@ -5,7 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 APP_NAME="Halo"
-EXEC="Halo"
+EXEC="HaloMac"
 BUNDLE_ID="app.haloviewer.mac"
 VERSION="0.1.0"
 BUILD_NUMBER="$(date +%Y%m%d%H%M)"

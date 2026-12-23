@@ -40,12 +40,12 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
 
     public static let r1s = VehicleProfile(
         id: "R1S", name: "R1S", calibrated: true,
-        focalAt960: 306.574, cubic: 0.016397,
+        focalAt960: 321.953, cubic: 0.012814,
         cameras: [
-            .frontCenter: .init(yaw: 0, pitch: 33.311, roll: 0, position: [0, 0.68, 2.50]),
-            .rearCenter: .init(yaw: -7.381, pitch: 31.391, roll: -2.397, position: [0, 1.00, -2.52]),
-            .sideLeft: .init(yaw: -14.216, pitch: 40.521, roll: -7.339, position: [-1.10, 1.12, 0.95]),
-            .sideRight: .init(yaw: 7.712, pitch: 40.208, roll: 13.401, position: [1.10, 1.12, 0.95]),
+            .frontCenter: .init(yaw: 0.000, pitch: 38.921, roll: 0.000, position: [0.00, 0.68, 2.50]),
+            .rearCenter: .init(yaw: -6.300, pitch: 34.247, roll: -3.142, position: [0.00, 1.00, -2.52]),
+            .sideLeft: .init(yaw: -4.631, pitch: 41.310, roll: -6.983, position: [-1.10, 1.12, 0.95]),
+            .sideRight: .init(yaw: 16.484, pitch: 45.275, roll: 8.966, position: [1.10, 1.12, 0.95]),
         ],
         bodyMin: [-1.02, 0, -2.50], bodyMax: [1.02, 1.90, 2.45])
 
@@ -332,4 +332,35 @@ public final class SphereRenderer {
         return float4(mix(bg, acc / wsum, cover), 1.0);
     }
     """
+}
+
+// MARK: - Loading a calibration file
+
+extension VehicleProfile {
+    /// Applies a calibration.json written by Scripts/calibrate_surround.py or refine_surround.py
+    /// (lens, camera angles and positions) on top of this profile.
+    public func applying(calibrationJSON data: Data) throws -> VehicleProfile {
+        struct Cam: Decodable { var yaw: Float; var pitch: Float; var roll: Float; var position: [Float] }
+        struct File: Decodable {
+            var focalPixels: Float
+            var cubic: Float
+            var cameras: [String: Cam]
+            var imageWidth: Float?
+            var bodyMin: [Float]?
+            var bodyMax: [Float]?
+        }
+        let file = try JSONDecoder().decode(File.self, from: data)
+        var p = self
+        p.focalAt960 = file.focalPixels * 960 / (file.imageWidth ?? 960)
+        p.cubic = file.cubic
+        for (name, cam) in file.cameras {
+            guard let position = CameraPosition(fileToken: name), cam.position.count == 3 else { continue }
+            p.cameras[position] = VehicleCameraPose(yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll,
+                                                    position: SIMD3(cam.position[0], cam.position[1], cam.position[2]))
+        }
+        if let b = file.bodyMin, b.count == 3 { p.bodyMin = SIMD3(b[0], b[1], b[2]) }
+        if let b = file.bodyMax, b.count == 3 { p.bodyMax = SIMD3(b[0], b[1], b[2]) }
+        p.calibrated = true
+        return p
+    }
 }

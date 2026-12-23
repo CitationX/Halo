@@ -19,6 +19,10 @@ func f(_ i: Int, _ d: Float) -> Float { a.count > i ? Float(a[i]) ?? d : d }
 let view = SphereViewState(yaw: f(3, 0), pitch: f(4, -20), fov: f(5, 95))
 var settings = SurroundSettings()
 if a.count > 6 { settings.profile = VehicleProfile.named(a[6]) }
+// HALO_CALIBRATION=/path/calibration.json renders with that calibration instead of the built-in one.
+if let path = ProcessInfo.processInfo.environment["HALO_CALIBRATION"] {
+    settings.profile = try settings.profile.applying(calibrationJSON: Data(contentsOf: URL(fileURLWithPath: path)))
+}
 settings.groundRadius = f(7, settings.groundRadius)
 settings.seamSharpness = f(8, settings.seamSharpness)
 
