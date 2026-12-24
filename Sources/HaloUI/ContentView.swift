@@ -58,8 +58,18 @@ public struct ContentView: View {
         DispatchQueue.global(qos: .background).async { CacheManager.trim() }
     }
 
+    /// iPad: the view switch goes in the sidebar (its top bar also holds the system's sidebar button).
+    private var pickerInSidebar: Bool {
+        #if os(iOS)
+        return !compact
+        #else
+        return false
+        #endif
+    }
+
     @ToolbarContentBuilder
     private var mainToolbar: some ToolbarContent {
+        if !pickerInSidebar {
         ToolbarItem(placement: .principal) {
             Picker("View", selection: $mode) {
                 ForEach(ViewMode.allCases) { m in
@@ -79,13 +89,18 @@ public struct ContentView: View {
             #endif
             .disabled(library.drive == nil)
         }
+        }
+        #if os(iOS)
+        // Both on the right: on iPad the top left belongs to the system's sidebar button,
+        // and a button of ours there sat on top of it.
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+            Button { library.chooseDrive() } label: { Label("Open Drive", systemImage: "externaldrive") }
+        }
+        #else
         ToolbarItem(placement: .primaryAction) {
             Button { library.chooseDrive() } label: { Label("Open Drive", systemImage: "externaldrive") }
                 .help("Open a Rivian drive or a folder copied from it (⌘O)")
-        }
-        #if os(iOS)
-        ToolbarItem(placement: .topBarLeading) {
-            Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
         }
         #endif
     }
@@ -104,7 +119,8 @@ public struct ContentView: View {
                 } else if compact && mode == .timeline {
                     TimelineView(recordings: filtered, selection: $selection) { mode = .clips }
                 } else {
-                    Sidebar(recordings: filtered, selection: $selection, filter: $filter)
+                    Sidebar(recordings: filtered, selection: $selection, filter: $filter,
+                            mode: pickerInSidebar ? $mode : nil)
                 }
             }
             .navigationSplitViewColumnWidth(min: 270, ideal: 310, max: 420)
@@ -158,8 +174,9 @@ public struct ContentView: View {
         }
         .onAppear {
             if maximized && !compact { columns = .detailOnly }
-            // "-HaloHideSidebar YES" starts with the sidebar hidden (screenshots).
+            // "-HaloHideSidebar YES" / "-HaloShowSidebar YES" start with the sidebar hidden / shown (screenshots).
             if UserDefaults.standard.bool(forKey: "HaloHideSidebar") { columns = .detailOnly }
+            if UserDefaults.standard.bool(forKey: "HaloShowSidebar") { columns = .all }
             // Launch with "-HaloStartMode Days" (or Map) to start on that tab (screenshots, testing).
             if let m = UserDefaults.standard.string(forKey: "HaloStartMode"), let v = ViewMode(rawValue: m) { mode = v }
             if UserDefaults.standard.bool(forKey: "HaloOpenSettings") { showSettings = true }
@@ -182,6 +199,8 @@ struct Sidebar: View {
     let recordings: [Recording]
     @Binding var selection: Recording.ID?
     @Binding var filter: CategoryFilter
+    /// iPad: Clips / Days / Map lives here, because the sidebar's top bar is too narrow for it.
+    var mode: Binding<ViewMode>? = nil
 
     private struct MonthSection: Identifiable {
         var id: Date
@@ -210,6 +229,16 @@ struct Sidebar: View {
             DriveHeader()
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
+            if let mode {
+                Picker("View", selection: mode) {
+                    ForEach(ViewMode.allCases) { m in Label(m.rawValue, systemImage: m.symbol).tag(m) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+                .disabled(library.drive == nil)
+            }
             Picker("Show", selection: $filter) {
                 ForEach(availableFilters) { f in
                     Text("\(f.rawValue) (\(library.recordings.filter { f.matches($0.category) }.count))").tag(f)
