@@ -28,7 +28,7 @@ let package = Package(
         // Renders the 360° view from still frames, for checking calibration.
         .executableTarget(name: "ggrender", dependencies: ["HaloCore", "HaloRender"]),
         // Exports a recording like the app's Export button, for testing.
-        .executableTarget(name: "ggexport", dependencies: ["HaloCore", "HaloUI"]),
+        .executableTarget(name: "ggexport", dependencies: ["HaloCore", "HaloRender", "HaloUI"]),
         // Finds people and animals in recordings like the app's smart review, for testing.
         .executableTarget(name: "ggdetect", dependencies: ["HaloCore", "HaloUI"]),
         .testTarget(name: "HaloCoreTests", dependencies: ["HaloCore", "HaloRender"]),

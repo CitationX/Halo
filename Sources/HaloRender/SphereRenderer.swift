@@ -114,6 +114,8 @@ public struct SurroundSettings: Equatable, Sendable {
     public var eyeHeight: Float = 1.6
     /// Top-down "bird's-eye" view of the ground around the vehicle instead of looking around from inside.
     public var birdsEye = false
+    /// The whole sphere in one 2:1 frame (equirectangular), for 360° video players. Overrides `birdsEye`.
+    public var equirectangular = false
 
     public init() {}
 }
@@ -239,7 +241,7 @@ public final class SphereRenderer {
             params: SIMD4(tan(view.fov * .pi / 360), aspect, settings.seamSharpness, settings.groundRadius),
             eye: SIMD4(0, settings.eyeHeight, 0, 0),
             bodyMin: SIMD4(p.bodyMin, 0), bodyMax: SIMD4(p.bodyMax, 0),
-            mode: SIMD4(settings.birdsEye ? 1 : 0, view.birdsEyeHalfExtent, 0, 0))
+            mode: SIMD4(settings.equirectangular ? 2 : (settings.birdsEye ? 1 : 0), view.birdsEyeHalfExtent, 0, 0))
     }
 
     static func camParams(_ cam: CameraPosition, texture: MTLTexture?, profile: VehicleProfile) -> SurroundCamParams {
@@ -330,7 +332,13 @@ public final class SphereRenderer {
         float tanHalf = u.params.x;
         float3 d;
         float3 p;
-        if (u.mode.x > 0.5) {
+        if (u.mode.x > 1.5) {
+            // Equirectangular: x = longitude (-180..180, 0 = straight ahead), y = latitude (-90..90).
+            float lon = in.ndc.x * M_PI_F;
+            float lat = in.ndc.y * M_PI_F * 0.5;
+            d = float3(sin(lon) * cos(lat), sin(lat), cos(lon) * cos(lat));
+            p = bowlPoint(u.eye.xyz, d, u.params.w);
+        } else if (u.mode.x > 0.5) {
             // Bird's-eye: each pixel is a spot on the ground seen from straight above, front at the top.
             float ext = u.mode.y;
             float2 g = float2(in.ndc.x * ext * u.params.y, in.ndc.y * ext);

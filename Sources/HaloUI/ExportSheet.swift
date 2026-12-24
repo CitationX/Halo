@@ -21,11 +21,18 @@ struct ExportSheet: View {
     @State private var rangeChoice = "whole"
     @State private var showOverlay = true
     @State private var phase: Phase = .choosing
-    @State private var exporter: ClipExporter?
+    @State private var exporter: (any RecordingExporter)?
     @State private var savingToFiles = false
     @State private var note: String?
+    @State private var orbit = false
+    @ObservedObject private var surround = SurroundViewMemory.shared
 
     private static let triggerWindow = (before: 10.0, after: 10.0)
+
+    /// 360° exports need at least two of the four surround cameras.
+    private var canExportSurround: Bool {
+        recording.cameras.filter { surroundCameras.contains($0) }.count >= 2
+    }
 
     var body: some View {
         NavigationStack {
@@ -38,6 +45,27 @@ struct ExportSheet: View {
                     .labelsHidden()
                     .pickerStyle(.inline)
                 }
+                if canExportSurround {
+                    Section {
+                        Picker("360°", selection: $layoutChoice) {
+                            Text("360° video (YouTube, VR, 360° players)").tag("sphere")
+                            Text(surround.birdsEye ? "This view (Top)" : "This view (360°)").tag("view")
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.inline)
+                        if layoutChoice == "view" {
+                            Toggle("Circle around the vehicle", isOn: $orbit)
+                        }
+                    } header: {
+                        Text("360°")
+                    } footer: {
+                        if layoutChoice == "sphere" {
+                            Text("A 3840 × 1920 video people can look around in: upload it to YouTube or open it in a 360° player. The sky above the cameras is dark.")
+                        } else if layoutChoice == "view" {
+                            Text("Exactly what the \(surround.birdsEye ? "Top" : "360°") view shows now, as a normal video" + (orbit ? ", slowly turning all the way around." : "."))
+                        }
+                    }
+                }
                 Section("Length") {
                     Picker("Length", selection: $rangeChoice) {
                         Text("Whole clip" + (metadata.map { " (\(Format.duration($0.totalDuration)))" } ?? "")).tag("whole")
@@ -48,6 +76,7 @@ struct ExportSheet: View {
                     .labelsHidden()
                     .pickerStyle(.inline)
                     Toggle("Date, time and location bar", isOn: $showOverlay)
+                        .disabled(layoutChoice == "sphere")
                 }
                 .disabled(isBusy)
 
@@ -87,6 +116,7 @@ struct ExportSheet: View {
         .onChange(of: layoutChoice) { _, _ in resetIfDone() }
         .onChange(of: rangeChoice) { _, _ in resetIfDone() }
         .onChange(of: showOverlay) { _, _ in resetIfDone() }
+        .onChange(of: orbit) { _, _ in resetIfDone() }
         .fileMover(isPresented: $savingToFiles, file: doneURL) { result in
             switch result {
             case .success: note = "Saved."; phase = .choosing
@@ -166,7 +196,18 @@ struct ExportSheet: View {
 
     private func startExport() {
         note = nil
-        let exporter = ClipExporter(recording: recording, metadata: metadata, options: options)
+        let exporter: any RecordingExporter
+        switch layoutChoice {
+        case "sphere":
+            exporter = SurroundExporter(recording: recording, metadata: metadata, kind: .sphere360,
+                                        range: options.range, showOverlay: false)
+        case "view":
+            exporter = SurroundExporter(recording: recording, metadata: metadata,
+                                        kind: .view(surround.viewState, birdsEye: surround.birdsEye, orbit: orbit),
+                                        range: options.range, showOverlay: showOverlay)
+        default:
+            exporter = ClipExporter(recording: recording, metadata: metadata, options: options)
+        }
         self.exporter = exporter
         phase = .exporting(0)
         Task {

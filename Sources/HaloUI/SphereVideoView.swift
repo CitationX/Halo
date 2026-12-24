@@ -298,6 +298,12 @@ struct SphereScreen: View {
                 showControls()
             }
             .onChange(of: showAdjust) { _, open in if !open { showControls() } }
+            // Remember what's on screen, for Export > "This view".
+            .onChange(of: viewState) { _, v in SurroundViewMemory.shared.viewState = v }
+            .onChange(of: birdsEye, initial: true) { _, bird in
+                SurroundViewMemory.shared.birdsEye = bird
+                SurroundViewMemory.shared.viewState = viewState
+            }
             .overlay(alignment: editorAlignment) {
                 if draft != nil { editor.padding(10) }
             }

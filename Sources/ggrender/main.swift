@@ -27,6 +27,8 @@ settings.groundRadius = f(7, settings.groundRadius)
 settings.seamSharpness = f(8, settings.seamSharpness)
 // HALO_BIRDSEYE=1 renders the top-down view (fov sets the zoom).
 settings.birdsEye = ProcessInfo.processInfo.environment["HALO_BIRDSEYE"] != nil
+// HALO_EQUIRECT=1 renders the whole sphere as a 2:1 360° frame (use a 2:1 output).
+settings.equirectangular = ProcessInfo.processInfo.environment["HALO_EQUIRECT"] != nil
 
 let device = MTLCreateSystemDefaultDevice()!
 let renderer = SphereRenderer(device: device)!
@@ -39,7 +41,7 @@ for cam in SphereRenderer.cameraOrder {
     }
 }
 
-let width = 1600, height = 900
+let width = settings.equirectangular ? 2048 : 1600, height = settings.equirectangular ? 1024 : 900
 let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
 td.usage = [.renderTarget, .shaderRead]
 td.storageMode = .shared
