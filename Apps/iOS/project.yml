@@ -44,6 +44,7 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryAddUsageDescription: Halo saves the videos you export to your photo library.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.onbitapps.halo

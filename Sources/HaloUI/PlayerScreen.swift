@@ -30,6 +30,7 @@ struct PlayerScreen: View {
     @AppStorage("cameraDisplayMode") private var displayMode: CameraDisplayMode = .layout
     /// Maximized: the map under the video is hidden so the video gets the room. Remembered.
     @AppStorage("player.maximized") private var maximized = false
+    @State private var exporting = false
     @ObservedObject private var profiles = ProfileStore.shared
     /// Width of this screen, to switch to the stacked controls when the wide row wouldn't fit
     /// (iPad in portrait or split screen, a narrow Mac window).
@@ -98,6 +99,13 @@ struct PlayerScreen: View {
                 .onChange(of: geo.size.width) { _, w in width = w }
         })
         .onChange(of: recording.id) { _, _ in focused = nil }
+        .task {
+            // Launch with "-HaloOpenExport YES" to open the export sheet (screenshots, testing).
+            if UserDefaults.standard.bool(forKey: "HaloOpenExport") {
+                try? await Task.sleep(for: .seconds(1))
+                exporting = true
+            }
+        }
         #if os(iOS)
         .navigationTitle(Format.dayAndTime(recording.floatingStart))
         .navigationBarTitleDisplayMode(.inline)
@@ -114,6 +122,7 @@ struct PlayerScreen: View {
                 Spacer()
                 if player.isLoading { ProgressView().controlSize(.small) }
                 modePicker.frame(width: 150)
+                exportButton
                 maximizeButton
             }
         } else {
@@ -131,6 +140,7 @@ struct PlayerScreen: View {
                 Spacer()
                 if player.isLoading { ProgressView().controlSize(.small) }
                 modePicker.frame(width: 150)
+                exportButton
                 maximizeButton
                 #if os(macOS)
                 Button {
@@ -142,6 +152,24 @@ struct PlayerScreen: View {
                 .buttonStyle(.borderless)
                 #endif
             }
+        }
+    }
+
+    private var exportButton: some View {
+        Button {
+            exporting = true
+        } label: {
+            Image(systemName: "square.and.arrow.up")
+                .font(.body.weight(.semibold))
+                .frame(width: 30, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .keyboardShortcut("e", modifiers: .command)
+        .help("Export or share this recording (⌘E)")
+        .accessibilityLabel("Export or share")
+        .sheet(isPresented: $exporting) {
+            ExportSheet(recording: recording, metadata: metadata)
         }
     }
 

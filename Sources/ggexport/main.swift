@@ -1,0 +1,38 @@
+import Foundation
+import HaloCore
+@testable import HaloUI
+
+// Exports a recording the same way the app does, for testing.
+// Usage: ggexport <drive folder> [all|front|rear|left|right] [whole|trigger]
+
+let args = CommandLine.arguments
+guard args.count >= 2 else {
+    print("usage: ggexport <drive folder> [all|front|rear|left|right] [whole|trigger]")
+    exit(1)
+}
+let recordings = DriveScanner.scan(root: URL(fileURLWithPath: args[1]))
+guard let rec = recordings.first else { print("no recordings"); exit(1) }
+let meta = DriveScanner.loadMetadata(for: rec)
+
+var options = ExportOptions()
+switch args.count > 2 ? args[2] : "all" {
+case "front": options.layout = .single(.frontCenter)
+case "rear": options.layout = .single(.rearCenter)
+case "left": options.layout = .single(.sideLeft)
+case "right": options.layout = .single(.sideRight)
+default: options.layout = .allCameras
+}
+if args.count > 3, args[3] == "trigger" { options.range = .aroundTrigger(before: 10, after: 10) }
+
+Task { @MainActor in
+    do {
+        let start = Date()
+        let url = try await ClipExporter(recording: rec, metadata: meta, options: options).export { _ in }
+        print("wrote \(url.path) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
+        exit(0)
+    } catch {
+        print("export failed: \(error.localizedDescription)")
+        exit(2)
+    }
+}
+RunLoop.main.run()

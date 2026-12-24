@@ -27,6 +27,8 @@ let package = Package(
         .executableTarget(name: "ggscan", dependencies: ["HaloCore"]),
         // Renders the 360° view from still frames, for checking calibration.
         .executableTarget(name: "ggrender", dependencies: ["HaloCore", "HaloRender"]),
+        // Exports a recording like the app's Export button, for testing.
+        .executableTarget(name: "ggexport", dependencies: ["HaloCore", "HaloUI"]),
         .testTarget(name: "HaloCoreTests", dependencies: ["HaloCore", "HaloRender"]),
     ],
     swiftLanguageModes: [.v5]
