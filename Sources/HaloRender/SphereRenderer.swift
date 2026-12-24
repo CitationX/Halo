@@ -339,19 +339,11 @@ public final class SphereRenderer {
             float2 xz = right * g.x + fwd * g.y;
             p = float3(xz.x, 0.0, xz.y);
             d = float3(0.0, -1.0, 0.0);
-            // The vehicle itself: nobody films its roof, so draw a simple top-down outline.
+            // The vehicle itself: nobody films its roof. Leave its footprint plain; the app draws the
+            // vehicle illustration on top (VehicleTopView).
             float2 bmin = u.bodyMin.xz, bmax = u.bodyMax.xz;
             if (all(xz > bmin) && all(xz < bmax)) {
-                float2 c = (bmin + bmax) * 0.5, h = (bmax - bmin) * 0.5;
-                float2 q = abs(xz - c) - (h - 0.25);
-                float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.25;   // rounded box
-                if (sd > 0.0) return float4(0.035, 0.043, 0.058, 1.0);
-                float3 body = float3(0.16, 0.19, 0.23);
-                float len = bmax.y - bmin.y;
-                float zf = (xz.y - bmin.y) / len;      // 0 rear .. 1 front
-                if ((zf > 0.62 && zf < 0.72) || (zf > 0.22 && zf < 0.27)) body = float3(0.06, 0.07, 0.09);  // windows
-                if (sd > -0.06) body = float3(0.961, 0.651, 0.137);                                          // amber edge
-                return float4(body, 1.0);
+                return float4(0.035, 0.043, 0.058, 1.0);
             }
         } else {
             float3 v = normalize(float3(in.ndc.x * tanHalf * u.params.y, in.ndc.y * tanHalf, 1.0));

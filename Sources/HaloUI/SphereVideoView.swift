@@ -279,6 +279,9 @@ struct SphereScreen: View {
         SphereVideoView(players: player.players, viewState: $viewState, settings: settings,
                         onTap: { controlsVisible ? hideControls() : showControls() },
                         onInteract: { if !showAdjust { hideControls() } })
+            .overlay {
+                if settings.birdsEye { vehicleOverlay }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(alignment: .topTrailing) {
                 HeadingIndicator(yaw: viewState.yaw)
@@ -344,6 +347,26 @@ struct SphereScreen: View {
                         .transition(.opacity)
                 }
             }
+    }
+
+    /// The vehicle illustration, placed exactly over the vehicle's footprint in the bird's-eye view.
+    /// Same mapping as the shader: screen points per metre = height / (2 × half extent), turned by the view's yaw.
+    private var vehicleOverlay: some View {
+        GeometryReader { geo in
+            let p = settings.profile
+            let ext = CGFloat(viewState.birdsEyeHalfExtent)
+            let s = geo.size.height / (2 * ext)
+            let yaw = Double(viewState.yaw) * .pi / 180
+            let cx = CGFloat((p.bodyMin.x + p.bodyMax.x) / 2), cz = CGFloat((p.bodyMin.z + p.bodyMax.z) / 2)
+            // Ground point -> view-aligned coordinates (inverse of the shader's rotation)
+            let gx = cx * CGFloat(cos(yaw)) - cz * CGFloat(sin(yaw))
+            let gy = cx * CGFloat(sin(yaw)) + cz * CGFloat(cos(yaw))
+            VehicleTopView(vehicleID: p.id)
+                .frame(width: CGFloat(p.bodyMax.x - p.bodyMin.x) * s, height: CGFloat(p.bodyMax.z - p.bodyMin.z) * s)
+                .rotationEffect(.radians(-yaw))
+                .position(x: geo.size.width / 2 + gx * s, y: geo.size.height / 2 - gy * s)
+        }
+        .allowsHitTesting(false)
     }
 
     // MARK: Showing and hiding the on-screen controls
