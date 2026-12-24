@@ -262,8 +262,10 @@ private struct Job: @unchecked Sendable {
                     blit.copy(from: target, to: dst)
                     blit.endEncoding()
                 }
-                cb.commit()
-                cb.waitUntilCompleted()
+                await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                    cb.addCompletedHandler { _ in done.resume() }
+                    cb.commit()
+                }
                 _ = held
 
                 // Flat views: the vehicle drawing (Top view) and the date / time / location bar.
