@@ -421,6 +421,25 @@ struct WelcomeView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
+            if let notice = library.notice {
+                // The last drive isn't here (unplugged, or disconnected while open).
+                VStack(spacing: 10) {
+                    Label(notice, systemImage: "externaldrive.badge.exclamationmark")
+                        .font(.callout)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        library.restoreLastDrive()
+                    } label: {
+                        Label("Try Again", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(14)
+                .frame(maxWidth: 420)
+                .background(Color.haloAmber.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.haloAmber.opacity(0.5)))
+            }
             Button {
                 library.chooseDrive()
             } label: {
