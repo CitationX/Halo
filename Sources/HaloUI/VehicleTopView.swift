@@ -253,10 +253,12 @@ private struct VehicleDrawing {
 
         switch model {
         case .r1s:
-            // Sunroof and roof rails
-            let sr = Path(roundedRect: CGRect(x: w * 0.30, y: h * (roofFront + 0.025), width: w * 0.40, height: h * 0.22),
-                          cornerRadius: w * 0.05, style: .continuous)
-            glassFill(sr, top: roofFront + 0.025, bottom: roofFront + 0.245, &ctx)
+            // Two glass panels: a large one over the front two rows, a smaller one over the third row
+            let split = roofFront + (roofRear - roofFront) * 0.66
+            let big = outline(from: roofFront + 0.012, to: split - 0.012, halfWidth: { cabinHalfWidth($0) - 0.04 })
+            glassFill(big, top: roofFront, bottom: split, &ctx)
+            let small = outline(from: split + 0.012, to: roofRear - 0.02, halfWidth: { cabinHalfWidth($0) - 0.05 })
+            glassFill(small, top: split, bottom: roofRear, &ctx)
             rails(&ctx, from: roofFront + 0.03, to: roofRear - 0.03)
         case .r1t:
             let sr = Path(roundedRect: CGRect(x: w * 0.30, y: h * (roofFront + 0.02), width: w * 0.40, height: h * 0.10),
