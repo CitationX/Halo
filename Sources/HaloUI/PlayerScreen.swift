@@ -99,6 +99,10 @@ struct PlayerScreen: View {
                 .onChange(of: geo.size.width) { _, w in width = w }
         })
         .onChange(of: recording.id) { _, _ in focused = nil }
+        // Smart review: look for people and animals in the clip that's open (cached after the first time).
+        .task(id: recording.id) {
+            DetectionStore.shared.analyzeSoon(recording, durations: metadata?.segmentDurations ?? [])
+        }
         .task {
             // Launch with "-HaloOpenExport YES" to open the export sheet (screenshots, testing).
             if UserDefaults.standard.bool(forKey: "HaloOpenExport") {
@@ -396,7 +400,7 @@ struct TransportBar: View {
 
     var body: some View {
         VStack(spacing: compact ? 6 : 8) {
-            Scrubber(trigger: metadata?.triggerTime)
+            Scrubber(trigger: metadata?.triggerTime, recordingID: recording.id)
 
             if compact {
                 HStack {

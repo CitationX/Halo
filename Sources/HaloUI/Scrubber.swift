@@ -5,7 +5,10 @@ import SwiftUI
 struct Scrubber: View {
     /// Seconds into the recording where it was triggered, if known.
     let trigger: Double?
+    /// The recording shown, for its smart-review moments (people, animals).
+    var recordingID: String? = nil
     @EnvironmentObject private var player: SyncedPlayer
+    @ObservedObject private var detections = DetectionStore.shared
     @State private var dragging = false
 
     /// How far before the trigger the marker jumps to.
@@ -31,6 +34,20 @@ struct Scrubber: View {
                     .fill(Color.haloAmber)
                     .frame(width: max(track, width * progress), height: track)
                     .position(x: thumb / 2 + width * progress / 2, y: midY)
+
+                // People / animals Halo found, as small markers above the track
+                if player.duration > 0, let id = recordingID, let result = detections.results[id] {
+                    ForEach(Array(result.moments.enumerated()), id: \.offset) { _, moment in
+                        let x = thumb / 2 + width * CGFloat(min(max(moment.time / duration, 0), 1))
+                        MomentMarker(kind: moment.kind)
+                            .position(x: x, y: midY - 12)
+                            .highPriorityGesture(TapGesture().onEnded { player.seek(to: max(0, moment.time - 1)) })
+                            .help(moment.kind == .person ? "Person seen here" : "Animal seen here")
+                            .accessibilityLabel(moment.kind == .person ? "Person at \(Format.duration(moment.time))" : "Animal at \(Format.duration(moment.time))")
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { player.seek(to: max(0, moment.time - 1)) }
+                    }
+                }
 
                 // Trigger marker above the track
                 if let trigger, player.duration > 0 {
@@ -103,6 +120,21 @@ private struct TriggerMarker: View {
         }
         .frame(width: 30, height: 30)      // bigger hit area than the drawing
         .contentShape(Rectangle())
+    }
+}
+
+/// A small round marker for a person or animal Halo found.
+private struct MomentMarker: View {
+    let kind: Detection.Kind
+    var body: some View {
+        Image(systemName: kind == .person ? "figure.walk" : "pawprint.fill")
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 15, height: 15)
+            .background(Color.haloGlacier, in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1))
+            .frame(width: 26, height: 26)      // bigger hit area than the drawing
+            .contentShape(Rectangle())
     }
 }
 

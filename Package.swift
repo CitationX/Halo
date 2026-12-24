@@ -29,6 +29,8 @@ let package = Package(
         .executableTarget(name: "ggrender", dependencies: ["HaloCore", "HaloRender"]),
         // Exports a recording like the app's Export button, for testing.
         .executableTarget(name: "ggexport", dependencies: ["HaloCore", "HaloUI"]),
+        // Finds people and animals in recordings like the app's smart review, for testing.
+        .executableTarget(name: "ggdetect", dependencies: ["HaloCore", "HaloUI"]),
         .testTarget(name: "HaloCoreTests", dependencies: ["HaloCore", "HaloRender"]),
     ],
     swiftLanguageModes: [.v5]

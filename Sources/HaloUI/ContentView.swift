@@ -115,7 +115,9 @@ public struct ContentView: View {
             if mode == .map && compact { mode = .clips }
             if player.recordingID != rec.id { player.load(rec, metadata: library.metadata[rec.id]) }
         }
+        .onChange(of: library.drive?.root) { _, _ in DetectionStore.shared.reset() }
         .onChange(of: library.recordings) { _, recs in
+            DetectionStore.shared.loadCached(recs)
             guard !recs.contains(where: { $0.id == selection }) else { return }
             // On a phone, opening a clip pushes a new screen, so don't open one by surprise
             // (launch with "-HaloOpenFirst YES" to do it anyway, e.g. for screenshots).
@@ -224,6 +226,10 @@ struct DriveHeader: View {
                 if let msg = library.errorMessage {
                     Text(msg).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
+                if !library.isScanning && !library.recordings.isEmpty {
+                    FindPeopleRow()
+                        .padding(.top, 4)
+                }
             }
         } else {
             Text("No drive open").foregroundStyle(.secondary)
@@ -231,9 +237,45 @@ struct DriveHeader: View {
     }
 }
 
+/// "Find People" over the whole drive, with progress while it runs.
+struct FindPeopleRow: View {
+    @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var detections = DetectionStore.shared
+
+    var body: some View {
+        let reviewed = library.recordings.filter { detections.results[$0.id] != nil }
+        let withPeople = reviewed.filter { detections.results[$0.id]?.hasPeople == true }.count
+        if let batch = detections.batch {
+            HStack(spacing: 8) {
+                ProgressView(value: Double(batch.done), total: Double(max(batch.total, 1)))
+                    .frame(maxWidth: 120)
+                Text("Looking for people… \(batch.done)/\(batch.total)")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Stop") { detections.cancelAll() }
+                    .font(.caption).buttonStyle(.borderless)
+            }
+        } else if reviewed.count < library.recordings.count {
+            Button {
+                detections.analyzeAll(library.recordings, metadata: library.metadata)
+            } label: {
+                Label("Find People in All Clips", systemImage: "figure.walk.circle")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Looks through every clip on this device for people and animals. Nothing is uploaded.")
+        } else {
+            Label("\(withPeople) of \(reviewed.count) clips with people", systemImage: "figure.walk")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct RecordingRow: View {
     let recording: Recording
     let metadata: RecordingMetadata?
+    @ObservedObject private var detections = DetectionStore.shared
 
     var body: some View {
         HStack(spacing: 12) {
@@ -248,6 +290,22 @@ struct RecordingRow: View {
                         .frame(width: 20, height: 20)
                         .background(recording.category.color, in: Circle())
                         .padding(4)
+                }
+                .overlay(alignment: .topTrailing) {
+                    // Smart review found someone (or an animal) in this clip.
+                    if let r = detections.results[recording.id], r.hasPeople || r.hasAnimals {
+                        HStack(spacing: 2) {
+                            if r.hasPeople { Image(systemName: "figure.walk") }
+                            if r.hasAnimals { Image(systemName: "pawprint.fill") }
+                        }
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .frame(height: 20)
+                        .background(Color.haloGlacier, in: Capsule())
+                        .padding(4)
+                        .accessibilityLabel(r.hasPeople ? "Person seen" : "Animal seen")
+                    }
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if let d = metadata?.totalDuration, d > 0 {
