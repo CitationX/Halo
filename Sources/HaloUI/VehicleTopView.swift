@@ -261,9 +261,9 @@ private struct VehicleDrawing {
             glassFill(small, top: split, bottom: roofRear, &ctx)
             rails(&ctx, from: roofFront + 0.03, to: roofRear - 0.03)
         case .r1t:
-            let sr = Path(roundedRect: CGRect(x: w * 0.30, y: h * (roofFront + 0.02), width: w * 0.40, height: h * 0.10),
-                          cornerRadius: w * 0.05, style: .continuous)
-            glassFill(sr, top: roofFront + 0.02, bottom: roofFront + 0.12, &ctx)
+            // Glass roof over nearly the whole cab
+            let glass = outline(from: roofFront + 0.012, to: roofRear - 0.014, halfWidth: { cabinHalfWidth($0) - 0.04 })
+            glassFill(glass, top: roofFront, bottom: roofRear, &ctx)
         case .r2:
             // Panoramic glass roof
             let pano = outline(from: roofFront + 0.012, to: roofRear - 0.02, halfWidth: { cabinHalfWidth($0) - 0.035 })
