@@ -155,8 +155,9 @@ final class DetectionStore: ObservableObject {
     /// Picks up results already saved for these recordings (cheap; no analysis).
     func loadCached(_ recordings: [Recording]) {
         Task.detached(priority: .utility) {
-            var found: [Recording.ID: DetectionResult] = [:]
-            for rec in recordings { if let r = DetectionEngine.cached(rec) { found[rec.id] = r } }
+            let found = Dictionary(uniqueKeysWithValues: recordings.compactMap { rec in
+                DetectionEngine.cached(rec).map { (rec.id, $0) }
+            })
             await MainActor.run { self.results.merge(found) { _, new in new } }
         }
     }
