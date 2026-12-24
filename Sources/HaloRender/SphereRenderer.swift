@@ -112,8 +112,15 @@ public struct SurroundSettings: Equatable, Sendable {
     public var seamSharpness: Float = 4
     /// Height of the virtual viewpoint, metres.
     public var eyeHeight: Float = 1.6
+    /// Top-down "bird's-eye" view of the ground around the vehicle instead of looking around from inside.
+    public var birdsEye = false
 
     public init() {}
+}
+
+extension SphereViewState {
+    /// In the bird's-eye view, the zoom (fov) sets how many metres from the centre to the top edge.
+    public var birdsEyeHalfExtent: Float { 7 * fov / 95 }
 }
 
 /// Where the virtual viewer is looking.
@@ -149,6 +156,7 @@ struct SurroundUniforms {
     var eye: SIMD4<Float>
     var bodyMin: SIMD4<Float>
     var bodyMax: SIMD4<Float>
+    var mode: SIMD4<Float>     // 1 = bird's-eye, half extent (m), unused, unused
 }
 
 struct SurroundCamParams {
@@ -230,7 +238,8 @@ public final class SphereRenderer {
             viewX: SIMD4(right, 0), viewY: SIMD4(up, 0), viewZ: SIMD4(forward, 0),
             params: SIMD4(tan(view.fov * .pi / 360), aspect, settings.seamSharpness, settings.groundRadius),
             eye: SIMD4(0, settings.eyeHeight, 0, 0),
-            bodyMin: SIMD4(p.bodyMin, 0), bodyMax: SIMD4(p.bodyMax, 0))
+            bodyMin: SIMD4(p.bodyMin, 0), bodyMax: SIMD4(p.bodyMax, 0),
+            mode: SIMD4(settings.birdsEye ? 1 : 0, view.birdsEyeHalfExtent, 0, 0))
     }
 
     static func camParams(_ cam: CameraPosition, texture: MTLTexture?, profile: VehicleProfile) -> SurroundCamParams {
@@ -262,7 +271,7 @@ public final class SphereRenderer {
         return o;
     }
 
-    struct Uniforms { float4 viewX; float4 viewY; float4 viewZ; float4 params; float4 eye; float4 bodyMin; float4 bodyMax; };
+    struct Uniforms { float4 viewX; float4 viewY; float4 viewZ; float4 params; float4 eye; float4 bodyMin; float4 bodyMax; float4 mode; };
     struct Cam { float4 axisX; float4 axisY; float4 axisZ; float4 position; float4 lens; float4 extra; float4 center; };
 
     // Where a view ray meets the bowl: flat ground inside radius R, a vertical wall at R beyond that.
@@ -319,9 +328,36 @@ public final class SphereRenderer {
                                      texture2d<float> t3 [[texture(3)]],
                                      sampler s [[sampler(0)]]) {
         float tanHalf = u.params.x;
-        float3 v = normalize(float3(in.ndc.x * tanHalf * u.params.y, in.ndc.y * tanHalf, 1.0));
-        float3 d = normalize(u.viewX.xyz * v.x + u.viewY.xyz * v.y + u.viewZ.xyz * v.z);
-        float3 p = bowlPoint(u.eye.xyz, d, u.params.w);
+        float3 d;
+        float3 p;
+        if (u.mode.x > 0.5) {
+            // Bird's-eye: each pixel is a spot on the ground seen from straight above, front at the top.
+            float ext = u.mode.y;
+            float2 g = float2(in.ndc.x * ext * u.params.y, in.ndc.y * ext);
+            float2 right = u.viewX.xz;                 // (cos yaw, -sin yaw)
+            float2 fwd = float2(-right.y, right.x);    // (sin yaw, cos yaw)
+            float2 xz = right * g.x + fwd * g.y;
+            p = float3(xz.x, 0.0, xz.y);
+            d = float3(0.0, -1.0, 0.0);
+            // The vehicle itself: nobody films its roof, so draw a simple top-down outline.
+            float2 bmin = u.bodyMin.xz, bmax = u.bodyMax.xz;
+            if (all(xz > bmin) && all(xz < bmax)) {
+                float2 c = (bmin + bmax) * 0.5, h = (bmax - bmin) * 0.5;
+                float2 q = abs(xz - c) - (h - 0.25);
+                float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.25;   // rounded box
+                if (sd > 0.0) return float4(0.035, 0.043, 0.058, 1.0);
+                float3 body = float3(0.16, 0.19, 0.23);
+                float len = bmax.y - bmin.y;
+                float zf = (xz.y - bmin.y) / len;      // 0 rear .. 1 front
+                if ((zf > 0.62 && zf < 0.72) || (zf > 0.22 && zf < 0.27)) body = float3(0.06, 0.07, 0.09);  // windows
+                if (sd > -0.06) body = float3(0.961, 0.651, 0.137);                                          // amber edge
+                return float4(body, 1.0);
+            }
+        } else {
+            float3 v = normalize(float3(in.ndc.x * tanHalf * u.params.y, in.ndc.y * tanHalf, 1.0));
+            d = normalize(u.viewX.xyz * v.x + u.viewY.xyz * v.y + u.viewZ.xyz * v.z);
+            p = bowlPoint(u.eye.xyz, d, u.params.w);
+        }
 
         float3 acc = float3(0.0);
         float wsum = 0.0;

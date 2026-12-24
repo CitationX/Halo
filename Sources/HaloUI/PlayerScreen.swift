@@ -9,7 +9,7 @@ import UIKit
 #endif
 
 enum CameraDisplayMode: String, CaseIterable, Identifiable {
-    case layout = "Cameras", sphere = "360°"
+    case layout = "Cameras", sphere = "360°", birdsEye = "Top"
     var id: String { rawValue }
 }
 
@@ -42,7 +42,7 @@ struct PlayerScreen: View {
     private var compact: Bool { width < 900 }
     #endif
     /// While fine-tuning on a narrow screen, the controls step aside for the 360° view.
-    private var hideTransport: Bool { compact && profiles.isFineTuning && displayMode == .sphere }
+    private var hideTransport: Bool { compact && profiles.isFineTuning && displayMode != .layout }
 
     /// 360° needs at least two of the four surround cameras.
     private var canShowSphere: Bool {
@@ -55,8 +55,8 @@ struct PlayerScreen: View {
                 .padding(.horizontal, compact ? 12 : 16)
                 .padding(.vertical, compact ? 6 : 10)
             Group {
-                if displayMode == .sphere && canShowSphere {
-                    SphereScreen()
+                if displayMode != .layout && canShowSphere {
+                    SphereScreen(birdsEye: displayMode == .birdsEye)
                 } else {
                     CarLayoutView(focused: $focused)
                 }
@@ -116,12 +116,15 @@ struct PlayerScreen: View {
     private var header: some View {
         if compact {
             HStack(spacing: 8) {
-                Label(recording.category.displayName, systemImage: recording.category.symbolName)
+                // Icon only: the view picker needs the room on a phone. The name is in the help/VoiceOver.
+                Image(systemName: recording.category.symbolName)
                     .font(.subheadline)
                     .foregroundStyle(recording.category.color)
+                    .help(recording.category.displayName)
+                    .accessibilityLabel(recording.category.displayName)
                 Spacer()
                 if player.isLoading { ProgressView().controlSize(.small) }
-                modePicker.frame(width: 150)
+                modePicker.frame(width: 210)
                 exportButton
                 maximizeButton
             }
@@ -139,7 +142,7 @@ struct PlayerScreen: View {
                 }
                 Spacer()
                 if player.isLoading { ProgressView().controlSize(.small) }
-                modePicker.frame(width: 150)
+                modePicker.frame(width: 210)
                 exportButton
                 maximizeButton
                 #if os(macOS)

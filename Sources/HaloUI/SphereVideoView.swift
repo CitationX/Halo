@@ -240,6 +240,8 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
 // MARK: - The 360° screen with its controls
 
 struct SphereScreen: View {
+    /// Top-down view of the ground around the vehicle instead of looking around from inside.
+    var birdsEye = false
     @EnvironmentObject private var player: SyncedPlayer
     @ObservedObject private var store = ProfileStore.shared
     @State private var viewState = SphereViewState()
@@ -269,6 +271,7 @@ struct SphereScreen: View {
         // Hard seams while fine-tuning, so any mismatch is easy to see.
         s.seamSharpness = draft != nil ? 14 : Float(seamSharpness)
         s.eyeHeight = Float(eyeHeight)
+        s.birdsEye = birdsEye && draft == nil
         return s
     }
 
@@ -387,10 +390,20 @@ struct SphereScreen: View {
 
     private var controls: some View {
         HStack(spacing: 6) {
-            ForEach([("Front", Float(0)), ("Right", 90), ("Rear", 180), ("Left", -90)], id: \.0) { name, yaw in
-                Button(name) {
-                    withAnimation { viewState.yaw = yaw; viewState.pitch = -15 }
-                    showControls()
+            if birdsEye {
+                Button { withAnimation { viewState = SphereViewState(fov: max(25, viewState.fov / 1.4)) }; showControls() } label: {
+                    Image(systemName: "plus.magnifyingglass")
+                }
+                Button { withAnimation { viewState = SphereViewState(fov: min(150, viewState.fov * 1.4)) }; showControls() } label: {
+                    Image(systemName: "minus.magnifyingglass")
+                }
+                Button("Front Up") { withAnimation { viewState.yaw = 0 }; showControls() }
+            } else {
+                ForEach([("Front", Float(0)), ("Right", 90), ("Rear", 180), ("Left", -90)], id: \.0) { name, yaw in
+                    Button(name) {
+                        withAnimation { viewState.yaw = yaw; viewState.pitch = -15 }
+                        showControls()
+                    }
                 }
             }
             Divider().frame(height: 16)
