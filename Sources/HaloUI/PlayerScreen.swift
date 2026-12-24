@@ -28,6 +28,8 @@ struct PlayerScreen: View {
     @EnvironmentObject private var player: SyncedPlayer
     @State private var focused: CameraPosition?
     @AppStorage("cameraDisplayMode") private var displayMode: CameraDisplayMode = .layout
+    /// Maximized: the map under the video is hidden so the video gets the room. Remembered.
+    @AppStorage("player.maximized") private var maximized = false
     @ObservedObject private var profiles = ProfileStore.shared
     /// Width of this screen, to switch to the stacked controls when the wide row wouldn't fit
     /// (iPad in portrait or split screen, a narrow Mac window).
@@ -69,21 +71,24 @@ struct PlayerScreen: View {
             } else if compact {
                 VStack(spacing: 10) {
                     TransportBar(recording: recording, metadata: metadata)
-                    if let meta = metadata, let loc = meta.location {
+                    if !maximized, let meta = metadata, let loc = meta.location {
                         MiniMap(coordinate: loc, route: meta.route, title: recording.category.displayName)
                             .frame(height: 110)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
                 .padding(10)
             } else {
                 HStack(alignment: .center, spacing: 16) {
                     TransportBar(recording: recording, metadata: metadata)
-                    if let meta = metadata, let loc = meta.location {
+                    if !maximized, let meta = metadata, let loc = meta.location {
                         MiniMap(coordinate: loc, route: meta.route, title: recording.category.displayName)
                             .frame(width: 280, height: 130)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
-                .padding(12)
+                .padding(.horizontal, 12)
+                .padding(.vertical, maximized ? 8 : 12)
             }
         }
         .environment(\.isCompact, compact)
@@ -109,6 +114,7 @@ struct PlayerScreen: View {
                 Spacer()
                 if player.isLoading { ProgressView().controlSize(.small) }
                 modePicker.frame(width: 150)
+                maximizeButton
             }
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -125,6 +131,7 @@ struct PlayerScreen: View {
                 Spacer()
                 if player.isLoading { ProgressView().controlSize(.small) }
                 modePicker.frame(width: 150)
+                maximizeButton
                 #if os(macOS)
                 Button {
                     let urls = recording.segments.flatMap { $0.files.values }
@@ -136,6 +143,21 @@ struct PlayerScreen: View {
                 #endif
             }
         }
+    }
+
+    private var maximizeButton: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.3)) { maximized.toggle() }
+        } label: {
+            Image(systemName: maximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                .font(.body.weight(.semibold))
+                .frame(width: 30, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .keyboardShortcut("m", modifiers: [])
+        .help(maximized ? "Show the map again (M)" : "Bigger video: hide the map (M)")
+        .accessibilityLabel(maximized ? "Show map" : "Maximize video")
     }
 
     private var modePicker: some View {
