@@ -101,6 +101,7 @@ struct PlayerScreen: View {
         .onChange(of: recording.id) { _, _ in focused = nil }
         // Smart review: look for people and animals in the clip that's open (cached after the first time).
         .task(id: recording.id) {
+            guard UserDefaults.standard.object(forKey: "smartReview.auto") as? Bool ?? true else { return }
             DetectionStore.shared.analyzeSoon(recording, durations: metadata?.segmentDurations ?? [])
         }
         .task {

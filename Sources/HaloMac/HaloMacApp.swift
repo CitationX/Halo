@@ -23,6 +23,11 @@ struct HaloMacApp: App {
                     .disabled(library.drive == nil)
             }
         }
+
+        // Halo > Settings… (Cmd-,)
+        Settings {
+            SettingsView()
+        }
     }
 }
 

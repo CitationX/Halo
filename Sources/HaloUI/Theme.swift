@@ -47,4 +47,7 @@ public enum HaloText {
     public static let appName = "Halo"
     public static let tagline = "Camera viewer for Rivian Gear Guard & Road Cam"
     public static let disclaimer = "Halo is an independent app and is not affiliated with or endorsed by Rivian."
+    /// Set these once the pages are on the website (Docs/AppStore has the text). Hidden while nil.
+    public static let privacyPolicyURL: URL? = nil
+    public static let supportURL: URL? = nil
 }

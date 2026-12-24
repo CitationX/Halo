@@ -34,6 +34,7 @@ public struct ContentView: View {
     @State private var selection: Recording.ID?
     @State private var mode: ViewMode = .clips
     @State private var filter: CategoryFilter = .all
+    @State private var showSettings = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var compact: Bool { sizeClass == .compact }
@@ -41,7 +42,10 @@ public struct ContentView: View {
     private let compact = false
     #endif
 
-    public init() {}
+    public init() {
+        // Keep the preview cache in check (cheap; only removes old thumbnails above 500 MB).
+        DispatchQueue.global(qos: .background).async { CacheManager.trim() }
+    }
 
     @ToolbarContentBuilder
     private var mainToolbar: some ToolbarContent {
@@ -57,6 +61,11 @@ public struct ContentView: View {
             Button { library.chooseDrive() } label: { Label("Open Drive", systemImage: "externaldrive") }
                 .help("Open a Rivian drive or a folder copied from it (⌘O)")
         }
+        #if os(iOS)
+        ToolbarItem(placement: .topBarLeading) {
+            Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+        }
+        #endif
     }
 
     private var filtered: [Recording] { library.recordings.filter { filter.matches($0.category) } }
@@ -120,9 +129,11 @@ public struct ContentView: View {
             if player.recordingID != rec.id { player.load(rec, metadata: library.metadata[rec.id]) }
         }
         .onChange(of: library.drive?.root) { _, _ in DetectionStore.shared.reset() }
+        .sheet(isPresented: $showSettings) { SettingsSheet() }
         .onAppear {
             // Launch with "-HaloStartMode Days" (or Map) to start on that tab (screenshots, testing).
             if let m = UserDefaults.standard.string(forKey: "HaloStartMode"), let v = ViewMode(rawValue: m) { mode = v }
+            if UserDefaults.standard.bool(forKey: "HaloOpenSettings") { showSettings = true }
         }
         .onChange(of: library.recordings) { _, recs in
             DetectionStore.shared.loadCached(recs)
