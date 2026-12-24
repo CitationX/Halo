@@ -37,7 +37,7 @@ struct PlayerScreen: View {
     @State private var width: CGFloat = 2000
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
-    private var compact: Bool { sizeClass == .compact || width < 980 }
+    private var compact: Bool { sizeClass == .compact || width < 1100 }
     #else
     private var compact: Bool { width < 900 }
     #endif
@@ -434,6 +434,8 @@ struct TransportBar: View {
                             player.seek(to: max(0, trigger - Scrubber.leadIn))
                         } label: {
                             Label("Trigger", systemImage: "bolt.fill")
+                                .lineLimit(1)
+                                .fixedSize()
                         }
                         .buttonStyle(.bordered)
                         .keyboardShortcut("t", modifiers: [])

@@ -4,6 +4,14 @@ import SwiftUI
 enum ViewMode: String, CaseIterable, Identifiable {
     case clips = "Clips", timeline = "Days", map = "Map"
     var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .clips: return "list.bullet.rectangle"
+        case .timeline: return "calendar"
+        case .map: return "map"
+        }
+    }
 }
 
 /// Sidebar filter. Gear Guard's three folders are shown together.
@@ -35,6 +43,9 @@ public struct ContentView: View {
     @State private var mode: ViewMode = .clips
     @State private var filter: CategoryFilter = .all
     @State private var showSettings = false
+    /// Maximized (from the player) also hides the sidebar on iPad and Mac, so the video gets the screen.
+    @AppStorage("player.maximized") private var maximized = false
+    @State private var columns: NavigationSplitViewVisibility = .automatic
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var compact: Bool { sizeClass == .compact }
@@ -51,10 +62,21 @@ public struct ContentView: View {
     private var mainToolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             Picker("View", selection: $mode) {
-                ForEach(ViewMode.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(ViewMode.allCases) { m in
+                    #if os(iOS)
+                    // Icons fit the narrow iPad sidebar; VoiceOver still reads the names.
+                    Label(m.rawValue, systemImage: m.symbol).labelStyle(.iconOnly).tag(m)
+                    #else
+                    Text(m.rawValue).tag(m)
+                    #endif
+                }
             }
             .pickerStyle(.segmented)
+            #if os(iOS)
+            .frame(width: 150)
+            #else
             .frame(width: 220)
+            #endif
             .disabled(library.drive == nil)
         }
         ToolbarItem(placement: .primaryAction) {
@@ -72,7 +94,7 @@ public struct ContentView: View {
     private var selected: Recording? { library.recordings.first { $0.id == selection } }
 
     public var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             Group {
                 if compact && library.drive == nil {
                     WelcomeView()
@@ -130,7 +152,14 @@ public struct ContentView: View {
         }
         .onChange(of: library.drive?.root) { _, _ in DetectionStore.shared.reset() }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
+        .onChange(of: maximized) { _, big in
+            guard !compact else { return }
+            withAnimation { columns = big ? .detailOnly : .automatic }
+        }
         .onAppear {
+            if maximized && !compact { columns = .detailOnly }
+            // "-HaloHideSidebar YES" starts with the sidebar hidden (screenshots).
+            if UserDefaults.standard.bool(forKey: "HaloHideSidebar") { columns = .detailOnly }
             // Launch with "-HaloStartMode Days" (or Map) to start on that tab (screenshots, testing).
             if let m = UserDefaults.standard.string(forKey: "HaloStartMode"), let v = ViewMode(rawValue: m) { mode = v }
             if UserDefaults.standard.bool(forKey: "HaloOpenSettings") { showSettings = true }

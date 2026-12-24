@@ -11,3 +11,5 @@ Apps/iOS/Info.plist
 Apps/iOS/Local.xcconfig
 xcuserdata/
 __pycache__/
+# App Store screenshots (made by Scripts/app-store-screenshots.sh)
+Docs/AppStore/screenshots/
