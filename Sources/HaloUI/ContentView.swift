@@ -2,7 +2,7 @@ import HaloCore
 import SwiftUI
 
 enum ViewMode: String, CaseIterable, Identifiable {
-    case clips = "Clips", map = "Map"
+    case clips = "Clips", timeline = "Days", map = "Map"
     var id: String { rawValue }
 }
 
@@ -50,7 +50,7 @@ public struct ContentView: View {
                 ForEach(ViewMode.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
-            .frame(width: 160)
+            .frame(width: 220)
             .disabled(library.drive == nil)
         }
         ToolbarItem(placement: .primaryAction) {
@@ -70,6 +70,8 @@ public struct ContentView: View {
                 } else if compact && mode == .map {
                     // A phone shows one column, so the map takes the list's place.
                     LibraryMapView(recordings: filtered, selection: $selection) { mode = .clips }
+                } else if compact && mode == .timeline {
+                    TimelineView(recordings: filtered, selection: $selection) { mode = .clips }
                 } else {
                     Sidebar(recordings: filtered, selection: $selection, filter: $filter)
                 }
@@ -86,6 +88,8 @@ public struct ContentView: View {
                     WelcomeView()
                 } else if mode == .map && !compact {
                     LibraryMapView(recordings: filtered, selection: $selection) { mode = .clips }
+                } else if mode == .timeline && !compact {
+                    TimelineView(recordings: filtered, selection: $selection) { mode = .clips }
                 } else if let rec = selected {
                     PlayerScreen(recording: rec, metadata: library.metadata[rec.id])
                 } else if library.isScanning {
@@ -112,10 +116,14 @@ public struct ContentView: View {
                 player.pause()   // e.g. back to the list on iPhone
                 return
             }
-            if mode == .map && compact { mode = .clips }
+            if mode != .clips && compact { mode = .clips }
             if player.recordingID != rec.id { player.load(rec, metadata: library.metadata[rec.id]) }
         }
         .onChange(of: library.drive?.root) { _, _ in DetectionStore.shared.reset() }
+        .onAppear {
+            // Launch with "-HaloStartMode Days" (or Map) to start on that tab (screenshots, testing).
+            if let m = UserDefaults.standard.string(forKey: "HaloStartMode"), let v = ViewMode(rawValue: m) { mode = v }
+        }
         .onChange(of: library.recordings) { _, recs in
             DetectionStore.shared.loadCached(recs)
             guard !recs.contains(where: { $0.id == selection }) else { return }
