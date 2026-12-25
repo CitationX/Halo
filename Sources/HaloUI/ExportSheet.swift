@@ -60,33 +60,27 @@ struct ExportSheet: View {
                         .disabled(layoutChoice == "sphere")
                 }
                 .disabled(isBusy)
-                Section("Cameras") {
+                Section {
                     Picker("Cameras", selection: $layoutChoice) {
                         if recording.cameras.count > 1 { Text("All cameras").tag("all") }
                         ForEach(recording.cameras, id: \.self) { cam in Text(cam.displayName).tag(cam.rawValue) }
+                        if canExportSurround {
+                            Text("360° video (YouTube, VR, 360° players)").tag("sphere")
+                            Text("360° view, as shown").tag("view")
+                        }
                     }
                     .labelsHidden()
                     .pickerStyle(.inline)
-                }
-                if canExportSurround {
-                    Section {
-                        Picker("360°", selection: $layoutChoice) {
-                            Text("360° video (YouTube, VR, 360° players)").tag("sphere")
-                            Text("This view (360°)").tag("view")
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.inline)
-                        if layoutChoice == "view" {
-                            Toggle("Circle around the vehicle", isOn: $orbit).tint(.haloAmber)
-                        }
-                    } header: {
-                        Text("360°")
-                    } footer: {
-                        if layoutChoice == "sphere" {
-                            Text("A 3840 × 1920 video people can look around in: upload it to YouTube or open it in a 360° player. The sky above the cameras is dark.")
-                        } else if layoutChoice == "view" {
-                            Text("Exactly what the 360° view shows now, as a normal video" + (orbit ? ", slowly turning all the way around." : "."))
-                        }
+                    if layoutChoice == "view" {
+                        Toggle("Circle around the vehicle", isOn: $orbit).tint(.haloAmber)
+                    }
+                } header: {
+                    Text("Cameras")
+                } footer: {
+                    if layoutChoice == "sphere" {
+                        Text("A 3840 × 1920 video people can look around in: upload it to YouTube or open it in a 360° player. The sky above the cameras is dark.")
+                    } else if layoutChoice == "view" {
+                        Text("Exactly what the 360° view shows now, as a normal video" + (orbit ? ", slowly turning all the way around." : "."))
                     }
                 }
 
