@@ -60,7 +60,7 @@ struct ExportSheet: View {
                         .labelsHidden()
                         .pickerStyle(.inline)
                         if layoutChoice == "view" {
-                            Toggle("Circle around the vehicle", isOn: $orbit)
+                            Toggle("Circle around the vehicle", isOn: $orbit).tint(.haloAmber)
                         }
                     } header: {
                         Text("360°")
@@ -85,7 +85,7 @@ struct ExportSheet: View {
                     if rangeChoice == "custom" {
                         trimControls
                     }
-                    Toggle("Date, time and location bar", isOn: $showOverlay)
+                    Toggle("Date, time and location bar", isOn: $showOverlay).tint(.haloAmber)
                         .disabled(layoutChoice == "sphere")
                 }
                 .disabled(isBusy)
@@ -150,7 +150,7 @@ struct ExportSheet: View {
                 Label("Export Video", systemImage: "film.stack")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.haloAmber)
             .controlSize(.large)
         case .exporting(let p):
             VStack(alignment: .leading, spacing: 6) {
@@ -162,7 +162,7 @@ struct ExportSheet: View {
                 Label("Share…", systemImage: "square.and.arrow.up")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.haloAmber)
             .controlSize(.large)
             #if os(iOS)
             Button {
@@ -236,7 +236,7 @@ struct ExportSheet: View {
             Spacer()
             Text(Format.duration(trimEnd - trimStart)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
         .controlSize(.small)
     }
 

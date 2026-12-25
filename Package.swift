@@ -31,6 +31,8 @@ let package = Package(
         .executableTarget(name: "ggexport", dependencies: ["HaloCore", "HaloRender", "HaloUI"]),
         // Finds people and animals in recordings like the app's smart review, for testing.
         .executableTarget(name: "ggdetect", dependencies: ["HaloCore", "HaloUI"]),
+        // Blurs people, faces and readable text in a video, for the shipped sample clips.
+        .executableTarget(name: "ggprivacy"),
         .testTarget(name: "HaloCoreTests", dependencies: ["HaloCore", "HaloRender"]),
     ],
     swiftLanguageModes: [.v5]

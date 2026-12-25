@@ -495,7 +495,7 @@ struct SphereScreen: View {
                 // The button sits near the bottom of the video: open upwards, where there's room.
                 .popover(isPresented: $showAdjust, arrowEdge: .bottom) { adjustPanel }
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
         .controlSize(.small)
         .padding(6)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
@@ -535,6 +535,7 @@ struct SphereScreen: View {
                         }
                     }
                 }
+                .tint(Color.haloValue)
                 Button {
                     showAdjust = false
                     beginFineTune()
@@ -575,7 +576,7 @@ struct SphereScreen: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Automatic scenery distance", isOn: $autoDistance)
+                Toggle("Automatic scenery distance", isOn: $autoDistance).tint(.haloAmber)
                 logSlider(autoDistance ? "When unsure" : "Scenery distance", $groundRadius, 5...1000)
                 slider("Viewpoint height", $eyeHeight, 0.8...3.0, "%.1f m")
                 slider("Seam sharpness", $seamSharpness, 1...12, "%.0f")

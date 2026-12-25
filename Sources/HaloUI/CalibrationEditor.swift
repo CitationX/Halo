@@ -37,7 +37,7 @@ struct CalibrationEditor: View {
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Button("Save", action: onSave)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).tint(.haloAmber)
                     .keyboardShortcut(.defaultAction)
             }
 
@@ -111,7 +111,7 @@ struct CalibrationEditor: View {
                 Spacer()
                 Text(String(format: "%.1f°", value.wrappedValue))
                     .font(.callout.monospacedDigit())
-                    .foregroundStyle(Color.haloAmber)
+                    .foregroundStyle(Color.haloAccent)
             }
             HStack(spacing: 8) {
                 Button { value.wrappedValue = max(range.lowerBound, value.wrappedValue - 0.1) } label: {
@@ -122,7 +122,7 @@ struct CalibrationEditor: View {
                     Image(systemName: "plus")
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
             .controlSize(.small)
             .help(hint)
         }
@@ -138,7 +138,7 @@ struct CalibrationEditor: View {
                 .monospacedDigit()
                 .frame(width: 48, alignment: .trailing)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
         .controlSize(.small)
     }
 }

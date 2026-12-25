@@ -94,7 +94,7 @@ private struct SelectedClipCard: View {
                     .foregroundStyle(.secondary)
             }
             Button(action: play) { Label("Play", systemImage: "play.fill") }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).tint(.haloAmber)
                 .keyboardShortcut(.defaultAction)
         }
         .padding(12)

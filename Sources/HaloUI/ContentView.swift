@@ -443,14 +443,14 @@ struct DriveHeader: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Sample videos", systemImage: "play.rectangle.on.rectangle.fill")
                     .font(.headline)
-                    .foregroundStyle(Color.haloAmber)
+                    .foregroundStyle(Color.haloAccent)
                 Text("A short saved clip from all four cameras. Plug in your drive to see your own.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Close Sample") { library.close() }
                     .font(.caption.weight(.semibold))
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
                     .controlSize(.small)
             }
         } else if let drive = library.drive {
@@ -464,7 +464,7 @@ struct DriveHeader: View {
                         Label("Eject", systemImage: "eject.fill")
                             .font(.caption.weight(.semibold))
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
                     .controlSize(.small)
                     #if os(macOS)
                     .help("Stop using the drive and eject it, so it's safe to unplug")
@@ -527,7 +527,7 @@ struct FindPeopleRow: View {
                 Label("Find People in \(scope.clipsName) (\(inScope.count - reviewed.count))", systemImage: "figure.walk.circle")
                     .font(.caption.weight(.semibold))
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
             .controlSize(.small)
             .help("Looks through these clips on this device for people and animals. Nothing is uploaded. Choose which clips in Settings.")
         } else {
@@ -688,7 +688,7 @@ struct WelcomeView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.haloAmber)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             if LibraryStore.sampleDriveURL != nil {
@@ -698,7 +698,7 @@ struct WelcomeView: View {
                     Label("Try Sample Videos", systemImage: "play.rectangle.on.rectangle")
                         .padding(.horizontal, 6)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
                 .controlSize(.large)
                 .help("A short clip from all four cameras, to try Halo without a drive")
             }

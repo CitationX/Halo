@@ -67,17 +67,19 @@ public struct SettingsView: View {
                 Picker("Start with", selection: $displayMode) {
                     ForEach(CameraDisplayMode.allCases) { Text($0.label).tag($0) }
                 }
-                Toggle("Bigger video (hide the map)", isOn: $maximized)
-                Toggle("Play clips when selected", isOn: $autoplay)
-                Toggle("Play next clip automatically", isOn: $autoplayNext)
+                .tint(Color.haloValue)
+                Toggle("Bigger video (hide the map)", isOn: $maximized).tint(.haloAmber)
+                Toggle("Play clips when selected", isOn: $autoplay).tint(.haloAmber)
+                Toggle("Play next clip automatically", isOn: $autoplayNext).tint(.haloAmber)
             }
 
             Section {
                 Picker("Find people in", selection: $peopleScope) {
                     ForEach(PeopleScope.allCases) { Text($0.title).tag($0) }
                 }
-                Toggle("Look for people in clips I open", isOn: $autoReview)
-                Button("Forget Smart Review Results") {
+                .tint(Color.haloValue)
+                Toggle("Look for people in clips I open", isOn: $autoReview).tint(.haloAmber)
+                Button("Forget Smart Review Results", role: .destructive) {
                     CacheManager.clear(onlyDetections: true)
                     Task { @MainActor in DetectionStore.shared.reset() }
                     refreshSize()

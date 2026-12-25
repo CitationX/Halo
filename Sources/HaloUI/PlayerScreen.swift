@@ -454,12 +454,13 @@ struct TransportBar: View {
                     if let trigger = metadata?.triggerTime {
                         Button {
                             player.seek(to: max(0, trigger - Scrubber.leadIn))
+                            if !player.isPlaying { player.play() }
                         } label: {
                             Label("Trigger", systemImage: "bolt.fill")
                                 .lineLimit(1)
                                 .fixedSize()
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
                         .keyboardShortcut("t", modifiers: [])
                         .help("Jump to \(Int(Scrubber.leadIn)) s before the moment that triggered this recording (T)")
                     }
@@ -548,7 +549,7 @@ struct MiniMap: View {
                 Label("Open in Maps", systemImage: "arrow.up.forward.app")
                     .font(.caption)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.haloAmber)
             .controlSize(.mini)
             .padding(6)
         }

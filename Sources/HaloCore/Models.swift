@@ -50,7 +50,7 @@ public enum ClipCategory: String, CaseIterable, Codable, Sendable {
     public var symbolName: String {
         switch self {
         case .drive: return "car.side"
-        case .saved: return "bookmark.fill"
+        case .saved: return "square.and.arrow.down.fill"   // saved from the truck (not "marked by you")
         case .gearGuardEvent, .gearGuardOther: return "shield.lefthalf.filled"
         case .gearGuardIncident: return "exclamationmark.shield.fill"
         case .gearGuardStarred: return "star.fill"

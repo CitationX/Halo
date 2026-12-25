@@ -47,8 +47,7 @@ struct Scrubber: View {
                         MomentMarker(kind: moment.kind, camera: moment.camera)
                             .position(x: x, y: midY - 12)
                             .highPriorityGesture(TapGesture().onEnded {
-                                jumps += 1
-                                player.seek(to: max(0, moment.time - 1))
+                                jump(to: moment.time - 1)
                                 if let cam = moment.camera { CameraFocusRequest.shared.show(cam) }
                             })
                             .help((moment.kind == .person ? "Person seen here" : "Animal seen here")
@@ -56,7 +55,7 @@ struct Scrubber: View {
                             .accessibilityLabel((moment.kind == .person ? "Person at \(Format.duration(moment.time))" : "Animal at \(Format.duration(moment.time))")
                                                 + (moment.camera.map { ", \($0.displayName) camera" } ?? ""))
                             .accessibilityAddTraits(.isButton)
-                            .accessibilityAction { player.seek(to: max(0, moment.time - 1)) }
+                            .accessibilityAction { jump(to: moment.time - 1) }
                     }
                 }
 
@@ -121,9 +120,13 @@ struct Scrubber: View {
         .accessibilityValue(Format.duration(player.currentTime))
     }
 
-    private func jumpToTrigger(_ trigger: Double) {
+    private func jumpToTrigger(_ trigger: Double) { jump(to: trigger - Self.leadIn) }
+
+    /// Markers: jump to just before the moment and play from there.
+    private func jump(to seconds: Double) {
         jumps += 1
-        player.seek(to: max(0, trigger - Self.leadIn))
+        player.seek(to: max(0, seconds))
+        if !player.isPlaying { player.play() }
     }
 }
 

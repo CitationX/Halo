@@ -23,9 +23,12 @@ public extension Color {
     /// Drives.
     static let haloGlacier = Color(hex: 0x5B8DB8)
 
-    /// Amber for text, links and outlined buttons: a deeper amber in light mode (bright amber text on
-    /// white is too faint to read, about 2:1), the brand amber in dark mode. Fills keep `haloAmber`.
-    static let haloAccent = Color(light: Color(hex: 0xA35F00), dark: Color(hex: 0xF5A623))
+    /// Text, links and button labels: near-black in light mode (amber text on white is faint, and a
+    /// darker amber looks muddy), the brand amber in dark mode. Fills (play button, toggles, Open Drive,
+    /// button backgrounds) keep `haloAmber` in both.
+    static let haloAccent = Color(light: Color(hex: 0x1D1D1F), dark: Color(hex: 0xF5A623))
+    /// A chosen value in a list (Settings, Adjust): gray in light mode like Apple's apps, amber in dark.
+    static let haloValue = Color(light: Color(hex: 0x6E6E73), dark: Color(hex: 0xF5A623))
 
     /// A colour that differs in light and dark mode.
     init(light: Color, dark: Color) {
