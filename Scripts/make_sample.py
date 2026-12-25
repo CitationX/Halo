@@ -9,7 +9,10 @@ same folder layout and file naming as a real drive, with the GPS point and trigg
 Usage:
   python3 Scripts/make_sample.py <drive folder> <clip time MM_DD_YY_HHMMSS>
       [--before 12] [--after 14] [--width 1280] [--bitrate 2200k] [--blur-rear-bottom 0.22]
-      [--out Sources/HaloUI/Resources/SampleDrive]
+      [--out Sources/HaloUI/Resources/SampleDrive] [--keep] [--privacy]
+  --keep     add this clip to the sample drive instead of replacing what's there
+  --privacy  first blur people, faces and readable text (signs, plates) on every frame with ggprivacy
+             (swift build --product ggprivacy -c release)
 Needs ffmpeg and ffprobe.
 """
 import argparse
@@ -43,6 +46,8 @@ def main():
     ap.add_argument("--blur-rear-bottom", type=float, default=0.22,
                     help="fraction of the rear camera's height, from the bottom, to blur (licence plate)")
     ap.add_argument("--out", default="Sources/HaloUI/Resources/SampleDrive")
+    ap.add_argument("--keep", action="store_true", help="add to the existing sample drive")
+    ap.add_argument("--privacy", action="store_true", help="blur people, faces and text first (ggprivacy)")
     a = ap.parse_args()
 
     files = {}
@@ -70,9 +75,11 @@ def main():
     print(f"trigger at {trigger:.0f}s of {duration:.0f}s; keeping {cut:.0f}-{cut + length:.0f}s as {stamp}; GPS {location}")
 
     dest = os.path.join(a.out, "RoadCam", "SaveClips")
-    if os.path.isdir(a.out):
+    if os.path.isdir(a.out) and not a.keep:
         shutil.rmtree(a.out)
-    os.makedirs(dest)
+    os.makedirs(dest, exist_ok=True)
+    tmpdir = os.path.join("build", "sample-privacy")
+    os.makedirs(tmpdir, exist_ok=True)
     height = a.width * 4 // 5
     for cam, src in files.items():
         out = os.path.join(dest, f"{stamp}_video_{cam}.mp4")
@@ -82,7 +89,13 @@ def main():
             graph = (f"[0:v]scale={a.width}:{height}:flags=lanczos,format=yuv420p,split[a][b];"
                      f"[b]crop={a.width}:{band}:0:{height - band},boxblur=24:4[blur];"
                      f"[a][blur]overlay=0:{height - band}[out]")
-        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{round(cut)}", "-i", src, "-t", f"{length:.2f}",
+        source, seek = src, round(cut)
+        if a.privacy:
+            # Blur first, at full resolution, on just the part we keep.
+            source = os.path.join(tmpdir, f"{stamp}_{cam}.mov")
+            subprocess.run([".build/release/ggprivacy", src, source, f"{round(cut)}", f"{length:.2f}"], check=True)
+            seek = 0
+        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{seek}", "-i", source, "-t", f"{length:.2f}",
                "-filter_complex", graph, "-map", "[out]", "-an",
                "-c:v", "libx264", "-preset", "slow", "-profile:v", "high",
                "-b:v", a.bitrate, "-maxrate", a.bitrate, "-bufsize", "4M", "-g", "30",

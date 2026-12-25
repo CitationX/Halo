@@ -444,7 +444,7 @@ struct DriveHeader: View {
                 Label("Sample videos", systemImage: "play.rectangle.on.rectangle.fill")
                     .font(.headline)
                     .foregroundStyle(Color.haloAccent)
-                Text("A short saved clip from all four cameras. Plug in your drive to see your own.")
+                Text("Saved clips from all four cameras: a country road near Gilroy and I-15 in the Nevada desert. Plug in your drive to see your own.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
