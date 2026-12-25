@@ -44,6 +44,9 @@ public struct ContentView: View {
     @State private var filter: CategoryFilter = .all
     @State private var dateFilter: DateFilter = .any
     @State private var peopleOnly = false
+    @AppStorage("player.autoplayNext") private var autoplayNext = false
+    /// The next selection came from "play next", so it should start playing.
+    @State private var playNextPending = false
     @ObservedObject private var detections = DetectionStore.shared
     @State private var showSettings = false
     /// Maximized (from the player) also hides the sidebar on iPad and Mac, so the video gets the screen.
@@ -172,7 +175,18 @@ public struct ContentView: View {
                 return
             }
             if mode != .clips && compact { mode = .clips }
-            if player.recordingID != rec.id { player.load(rec, metadata: library.metadata[rec.id]) }
+            if player.recordingID != rec.id {
+                player.load(rec, metadata: library.metadata[rec.id], autoplay: playNextPending ? true : nil)
+            }
+            playNextPending = false
+        }
+        .onChange(of: player.finishedCount) { _, _ in
+            // Play next: the clip below in the list (the next older one), within the current filters.
+            guard autoplayNext, let current = selection else { return }
+            let ordered = filtered.sorted { $0.floatingStart > $1.floatingStart }
+            guard let i = ordered.firstIndex(where: { $0.id == current }), i + 1 < ordered.count else { return }
+            playNextPending = true
+            selection = ordered[i + 1].id
         }
         .onChange(of: library.drive?.root) { _, root in
             DetectionStore.shared.reset()

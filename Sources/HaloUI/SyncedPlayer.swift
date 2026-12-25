@@ -23,6 +23,10 @@ final class SyncedPlayer: ObservableObject {
     @Published var currentTime: Double = 0
     @Published private(set) var isPlaying = false
     @Published private(set) var isLoading = false
+    /// Bumped each time a recording plays to its end (for "play next").
+    @Published private(set) var finishedCount = 0
+    /// Play once loaded: Settings > "Play clips when selected" (off by default), or "play next".
+    private var playWhenLoaded = false
     @Published var rate: Float = 1 {
         didSet { if isPlaying { startAll(at: currentTime) } }
     }
@@ -39,7 +43,9 @@ final class SyncedPlayer: ObservableObject {
 
     // MARK: Loading
 
-    func load(_ recording: Recording, metadata: RecordingMetadata?) {
+    /// `autoplay`: start playing once loaded; nil uses the "Play clips when selected" setting.
+    func load(_ recording: Recording, metadata: RecordingMetadata?, autoplay: Bool? = nil) {
+        playWhenLoaded = autoplay ?? UserDefaults.standard.bool(forKey: "player.autoplay")
         let token = UUID()
         loadToken = token
         teardown()
@@ -74,7 +80,7 @@ final class SyncedPlayer: ObservableObject {
             guard self.loadToken == token else { return }
             self.installObservers()
             self.isLoading = false
-            self.play()
+            if self.playWhenLoaded { self.play() } else { self.seekAll(to: 0, exact: true) }
             debugLog("loaded \(recording.id): duration \(built.duration)s, cameras \(self.cameras.map(\.rawValue))")
             for (cam, p) in players {
                 let item = p.currentItem
@@ -167,6 +173,7 @@ final class SyncedPlayer: ObservableObject {
                 guard t >= self.duration - 0.5 else { return }
                 self.pauseAll()
                 self.currentTime = self.duration
+                self.finishedCount += 1
             }
         }
     }

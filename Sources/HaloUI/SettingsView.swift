@@ -53,6 +53,8 @@ public struct SettingsView: View {
     @AppStorage("cameraDisplayMode") private var displayMode: CameraDisplayMode = .layout
     @AppStorage("player.maximized") private var maximized = false
     @AppStorage("smartReview.auto") private var autoReview = true
+    @AppStorage("player.autoplay") private var autoplay = false
+    @AppStorage("player.autoplayNext") private var autoplayNext = false
     @AppStorage(PeopleScope.key) private var peopleScope: PeopleScope = .gearGuard
     @State private var cacheBytes: Int64?
     @Environment(\.dismiss) private var dismiss
@@ -66,6 +68,8 @@ public struct SettingsView: View {
                     ForEach(CameraDisplayMode.allCases) { Text($0.label).tag($0) }
                 }
                 Toggle("Bigger video (hide the map)", isOn: $maximized)
+                Toggle("Play clips when selected", isOn: $autoplay)
+                Toggle("Play next clip automatically", isOn: $autoplayNext)
             }
 
             Section {
