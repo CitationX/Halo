@@ -1,3 +1,4 @@
+import HaloCore
 import SwiftUI
 
 /// The playback position bar: drag or tap to move, with a marker at the moment that triggered the
@@ -43,11 +44,17 @@ struct Scrubber: View {
                 if player.duration > 0, let id = recordingID, let result = detections.results[id] {
                     ForEach(Array(result.moments.enumerated()), id: \.offset) { _, moment in
                         let x = thumb / 2 + width * CGFloat(min(max(moment.time / duration, 0), 1))
-                        MomentMarker(kind: moment.kind)
+                        MomentMarker(kind: moment.kind, camera: moment.camera)
                             .position(x: x, y: midY - 12)
-                            .highPriorityGesture(TapGesture().onEnded { jumps += 1; player.seek(to: max(0, moment.time - 1)) })
-                            .help(moment.kind == .person ? "Person seen here" : "Animal seen here")
-                            .accessibilityLabel(moment.kind == .person ? "Person at \(Format.duration(moment.time))" : "Animal at \(Format.duration(moment.time))")
+                            .highPriorityGesture(TapGesture().onEnded {
+                                jumps += 1
+                                player.seek(to: max(0, moment.time - 1))
+                                if let cam = moment.camera { CameraFocusRequest.shared.show(cam) }
+                            })
+                            .help((moment.kind == .person ? "Person seen here" : "Animal seen here")
+                                  + (moment.camera.map { " by the \($0.displayName.lowercased()) camera" } ?? ""))
+                            .accessibilityLabel((moment.kind == .person ? "Person at \(Format.duration(moment.time))" : "Animal at \(Format.duration(moment.time))")
+                                                + (moment.camera.map { ", \($0.displayName) camera" } ?? ""))
                             .accessibilityAddTraits(.isButton)
                             .accessibilityAction { player.seek(to: max(0, moment.time - 1)) }
                     }
@@ -141,6 +148,20 @@ private struct TriggerMarker: View {
 /// A small round marker for a person or animal Halo found.
 private struct MomentMarker: View {
     let kind: Detection.Kind
+    /// Which camera saw it, as a small arrow: up front, right, down rear, left.
+    var camera: CameraPosition?
+
+    private var arrow: String? {
+        switch camera {
+        case .frontCenter: return "arrow.up"
+        case .rearCenter: return "arrow.down"
+        case .sideLeft: return "arrow.left"
+        case .sideRight: return "arrow.right"
+        case .gearGuard: return "car.fill"
+        case nil: return nil
+        }
+    }
+
     var body: some View {
         Image(systemName: kind == .person ? "figure.walk" : "pawprint.fill")
             .font(.system(size: 8, weight: .bold))
@@ -148,6 +169,16 @@ private struct MomentMarker: View {
             .frame(width: 15, height: 15)
             .background(Color.haloGlacier, in: Circle())
             .overlay(Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1))
+            .overlay(alignment: .bottomTrailing) {
+                if let arrow {
+                    Image(systemName: arrow)
+                        .font(.system(size: 6, weight: .heavy))
+                        .foregroundStyle(Color.haloNight)
+                        .frame(width: 10, height: 10)
+                        .background(Color.haloAmber, in: Circle())
+                        .offset(x: 5, y: 4)
+                }
+            }
             .frame(width: 26, height: 26)      // bigger hit area than the drawing
             .contentShape(Rectangle())
     }

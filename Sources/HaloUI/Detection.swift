@@ -86,14 +86,22 @@ struct DetectionResult: Codable, Equatable {
     /// One marker per stretch of activity: detections of the same kind less than 3 s apart are merged.
     /// A stretch counts only if it was seen in at least two frames, or once with high confidence:
     /// on real footage a lone low-confidence hit is almost always a false alarm.
-    var moments: [(time: Double, kind: Detection.Kind)] {
-        var out: [(Double, Detection.Kind)] = []
+    /// `camera`: the camera that saw it most (ties: the more confident one).
+    var moments: [(time: Double, kind: Detection.Kind, camera: CameraPosition?)] {
+        var out: [(time: Double, kind: Detection.Kind, camera: CameraPosition?)] = []
         for kind in [Detection.Kind.person, .animal] {
             var cluster: [Detection] = []
             func flush() {
                 guard let first = cluster.first else { return }
                 let strong = (cluster.map(\.confidence).max() ?? 0) >= 0.85
-                if cluster.count >= 2 || strong { out.append((first.time, kind)) }
+                if cluster.count >= 2 || strong {
+                    let byCamera = Dictionary(grouping: cluster, by: \.camera)
+                    let main = byCamera.max { a, b in
+                        a.value.count != b.value.count ? a.value.count < b.value.count
+                            : (a.value.map(\.confidence).max() ?? 0) < (b.value.map(\.confidence).max() ?? 0)
+                    }?.key
+                    out.append((first.time, kind, main.flatMap(CameraPosition.init(rawValue:))))
+                }
                 cluster = []
             }
             for d in detections.filter({ $0.kind == kind }).sorted(by: { $0.time < $1.time }) {
@@ -102,7 +110,21 @@ struct DetectionResult: Codable, Equatable {
             }
             flush()
         }
-        return out.sorted { $0.0 < $1.0 }
+        return out.sorted { $0.time < $1.time }
+    }
+}
+
+/// "Show this camera": sent when a people marker is tapped. The Cameras view enlarges that camera;
+/// the 360° view turns to face it.
+@MainActor
+final class CameraFocusRequest: ObservableObject {
+    static let shared = CameraFocusRequest()
+    private(set) var camera: CameraPosition?
+    @Published private(set) var serial = 0
+
+    func show(_ camera: CameraPosition) {
+        self.camera = camera
+        serial += 1
     }
 }
 

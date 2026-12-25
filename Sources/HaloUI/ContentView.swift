@@ -164,6 +164,8 @@ public struct ContentView: View {
                 }
             }
         }
+        // Side by side, so selecting a clip doesn't slide the list away (iPad portrait).
+        .navigationSplitViewStyle(.balanced)
         .environmentObject(player)
         .background {
             GeometryReader { g in
@@ -211,6 +213,8 @@ public struct ContentView: View {
         .onChange(of: library.drive?.root) { _, root in
             DetectionStore.shared.reset()
             if root == nil { player.unload() }   // closed or ejected: let go of the files
+            // A drive (or the sample) just opened: keep the list showing beside the video on iPad / Mac.
+            if root != nil && !compact && !maximized { withAnimation { columns = .all } }
         }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
         .onChange(of: maximized) { _, big in

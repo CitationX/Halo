@@ -346,6 +346,12 @@ struct SphereScreen: View {
             .onChange(of: showAdjust) { _, open in if !open { showControls() } }
             // Remember what's on screen, for Export > "This view".
             .onChange(of: viewState, initial: true) { _, v in SurroundViewMemory.shared.viewState = v }
+            // A people marker was tapped: turn to face the camera that saw them.
+            .onReceive(CameraFocusRequest.shared.$serial.dropFirst()) { _ in
+                guard let cam = CameraFocusRequest.shared.camera, let yaw = Self.yaw(facing: cam) else { return }
+                turn(to: yaw)
+                showControls()
+            }
             .overlay(alignment: editorAlignment) {
                 if draft != nil { editor.padding(10) }
             }
@@ -444,11 +450,43 @@ struct SphereScreen: View {
     static let hint = "Drag to look around · pinch to zoom · double-tap to level"
     #endif
 
+    /// Which way to look to see what a camera sees.
+    static func yaw(facing cam: CameraPosition) -> Float? {
+        switch cam {
+        case .frontCenter: return 0
+        case .sideRight: return 90
+        case .rearCenter: return 180
+        case .sideLeft: return -90
+        case .gearGuard: return nil
+        }
+    }
+
+    @State private var turnTask: Task<Void, Never>?
+
+    /// Turn the view smoothly (the shortest way round) to `yaw`, level with the road.
+    private func turn(to yaw: Float) {
+        turnTask?.cancel()
+        let startYaw = viewState.yaw, startPitch = viewState.pitch
+        var delta = (yaw - startYaw).truncatingRemainder(dividingBy: 360)
+        if delta > 180 { delta -= 360 }
+        if delta < -180 { delta += 360 }
+        turnTask = Task { @MainActor in
+            let steps = 24   // about 0.4 s
+            for i in 1...steps {
+                if Task.isCancelled { return }
+                let t = Float(i) / Float(steps), e = t * t * (3 - 2 * t)   // ease in and out
+                viewState.yaw = startYaw + delta * e
+                viewState.pitch = startPitch + (-15 - startPitch) * e
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+
     private var controls: some View {
         HStack(spacing: 6) {
             ForEach([("Front", Float(0)), ("Right", 90), ("Rear", 180), ("Left", -90)], id: \.0) { name, yaw in
                 Button(name) {
-                    withAnimation { viewState.yaw = yaw; viewState.pitch = -15 }
+                    turn(to: yaw)
                     showControls()
                 }
             }

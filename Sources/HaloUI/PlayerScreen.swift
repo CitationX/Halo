@@ -105,6 +105,12 @@ struct PlayerScreen: View {
                 .onChange(of: geo.size.width) { _, w in width = w }
         })
         .onChange(of: recording.id) { _, _ in focused = nil }
+        // A people marker was tapped: in the Cameras view, enlarge the camera that saw them.
+        .onReceive(CameraFocusRequest.shared.$serial.dropFirst()) { _ in
+            guard displayMode == .layout || !canShowSphere,
+                  let cam = CameraFocusRequest.shared.camera, player.cameras.contains(cam) else { return }
+            withAnimation(.snappy(duration: 0.25)) { focused = cam }
+        }
         // Smart review: look for people and animals in the clip that's open (cached after the first time).
         .task(id: recording.id) {
             guard UserDefaults.standard.object(forKey: "smartReview.auto") as? Bool ?? true,
