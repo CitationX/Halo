@@ -536,7 +536,25 @@ struct RecordingRow: View {
                 }
                 HStack(spacing: 6) {
                     CategoryPill(category: recording.category)
-                    CameraSetGlyph(cameras: recording.cameras)
+                    CameraSetText(cameras: recording.cameras)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if let r = detections.results[recording.id], r.hasPeople || r.hasAnimals {
+                    // Who was seen, and by which cameras: "🚶 Front, Left".
+                    HStack(spacing: 8) {
+                        if r.hasPeople {
+                            Label(r.cameras(for: .person).map(CameraText.short).joined(separator: ", "), systemImage: "figure.walk")
+                        }
+                        if r.hasAnimals {
+                            Label(r.cameras(for: .animal).map(CameraText.short).joined(separator: ", "), systemImage: "pawprint.fill")
+                        }
+                    }
+                    .labelStyle(.titleAndIcon)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.haloGlacier)
+                    .accessibilityLabel((r.hasPeople ? "Person seen by " + r.cameras(for: .person).map(\.displayName).joined(separator: ", ") : "")
+                                        + (r.hasAnimals ? " Animal seen by " + r.cameras(for: .animal).map(\.displayName).joined(separator: ", ") : ""))
                 }
                 RowAddressText(coordinate: metadata?.location)
                     .font(.caption2)

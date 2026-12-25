@@ -129,33 +129,31 @@ struct DateFilterMenu: View {
 
 // MARK: - Which cameras a recording has
 
-/// A tiny top-down truck with a dot for each camera; lit dots are the cameras this recording has.
-struct CameraSetGlyph: View {
+enum CameraText {
+    static func short(_ c: CameraPosition) -> String {
+        c == .gearGuard ? "Gear Guard" : c.displayName   // Front, Rear, Left, Right
+    }
+
+    /// "All 4" (with the camera icon), or "Front · Left" when only some are in the recording.
+    static func list(_ cameras: [CameraPosition]) -> String {
+        let order = CameraPosition.allCases.filter { cameras.contains($0) }
+        let surround: Set<CameraPosition> = [.frontCenter, .rearCenter, .sideLeft, .sideRight]
+        if surround.isSubset(of: Set(order)) {
+            let extra = order.filter { !surround.contains($0) }.map(short)
+            return (["All 4"] + extra).joined(separator: " + ")
+        }
+        return order.map(short).joined(separator: " · ")
+    }
+}
+
+/// Which cameras a recording has, as words (readable on a selected row, unlike a diagram).
+struct CameraSetText: View {
     let cameras: [CameraPosition]
 
     var body: some View {
-        Canvas { ctx, size in
-            let w = size.width, h = size.height
-            let body = CGRect(x: w * 0.28, y: h * 0.1, width: w * 0.44, height: h * 0.8)
-            ctx.stroke(Path(roundedRect: body, cornerRadius: w * 0.12), with: .color(Color(white: 0.5)), lineWidth: 1.3)
-            let spots: [(CameraPosition, CGPoint)] = [
-                (.frontCenter, CGPoint(x: w * 0.5, y: h * 0.1)),
-                (.rearCenter, CGPoint(x: w * 0.5, y: h * 0.9)),
-                (.sideLeft, CGPoint(x: w * 0.28, y: h * 0.38)),
-                (.sideRight, CGPoint(x: w * 0.72, y: h * 0.38)),
-                (.gearGuard, CGPoint(x: w * 0.5, y: h * 0.5)),
-            ]
-            for (cam, p) in spots where cam != .gearGuard || cameras.contains(.gearGuard) {
-                let on = cameras.contains(cam)
-                let r: CGFloat = on ? 2.6 : 1.8
-                let dot = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
-                ctx.fill(dot, with: .color(on ? Color.haloAmber : Color.gray.opacity(0.45)))
-            }
-        }
-        .frame(width: 18, height: 24)
-        .accessibilityElement()
-        .accessibilityLabel("Cameras: " + cameras.map(\.displayName).joined(separator: ", "))
-        .help(cameras.map(\.displayName).joined(separator: ", "))
+        Label(CameraText.list(cameras), systemImage: "video")
+            .labelStyle(.titleAndIcon)
+            .accessibilityLabel("Cameras: " + cameras.map(\.displayName).joined(separator: ", "))
     }
 }
 

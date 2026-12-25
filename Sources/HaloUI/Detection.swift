@@ -19,6 +19,24 @@ struct DetectionResult: Codable, Equatable {
     var version = DetectionResult.currentVersion
     var detections: [Detection] = []
 
+    /// Cameras that saw `kind`, counting only stretches that pass the same false-alarm rules as `moments`,
+    /// in a steady order (front, rear, left, right, Gear Guard).
+    func cameras(for kind: Detection.Kind) -> [CameraPosition] {
+        var seen = Set<String>()
+        var cluster: [Detection] = []
+        func flush() {
+            let strong = (cluster.map(\.confidence).max() ?? 0) >= 0.85
+            if cluster.count >= 2 || strong { cluster.forEach { seen.insert($0.camera) } }
+            cluster = []
+        }
+        for d in detections.filter({ $0.kind == kind }).sorted(by: { $0.time < $1.time }) {
+            if let last = cluster.last, d.time - last.time > 3 { flush() }
+            cluster.append(d)
+        }
+        flush()
+        return CameraPosition.allCases.filter { seen.contains($0.rawValue) }
+    }
+
     var hasPeople: Bool { moments.contains { $0.kind == .person } }
     var hasAnimals: Bool { moments.contains { $0.kind == .animal } }
 
