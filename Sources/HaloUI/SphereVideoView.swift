@@ -323,7 +323,54 @@ struct SphereScreen: View {
         return s
     }
 
+    /// iPad, unfolded phones and the Mac show Adjust and Fine-tune beside the video (the video narrows
+    /// instead of being covered); a phone shows Adjust as a half-height sheet with the video still usable.
+    private var usesSidePanel: Bool {
+        #if os(iOS)
+        return sizeClass != .compact
+        #else
+        return true
+        #endif
+    }
+
     var body: some View {
+        HStack(spacing: 8) {
+            videoArea
+            if usesSidePanel && (showAdjust || draft != nil) {
+                sidePanel
+                    .frame(width: 340)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: showAdjust)
+        .animation(.snappy(duration: 0.25), value: draft != nil)
+    }
+
+    /// The panel beside the video: Fine-tune while editing, otherwise Adjust.
+    @ViewBuilder private var sidePanel: some View {
+        if draft != nil {
+            ScrollView { editor }
+                .scrollBounceBehavior(.basedOnSize)
+        } else {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Adjust 360° View").font(.headline)
+                    Spacer()
+                    Button { showAdjust = false } label: {
+                        Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityLabel("Close")
+                }
+                .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+                adjustPanel
+            }
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+
+    private var videoArea: some View {
         SphereVideoView(players: player.players, viewState: $viewState, settings: settings,
                         autoDistance: autoDistance && draft == nil,
                         onTap: { controlsVisible ? hideControls() : showControls() },
@@ -353,7 +400,7 @@ struct SphereScreen: View {
                 showControls()
             }
             .overlay(alignment: editorAlignment) {
-                if draft != nil { editor.padding(10) }
+                if draft != nil && !usesSidePanel { editor.padding(10) }
             }
             .onChange(of: draft != nil) { _, editing in store.isFineTuning = editing }
             .onDisappear { store.isFineTuning = false }
@@ -483,6 +530,20 @@ struct SphereScreen: View {
     }
 
     private var controls: some View {
+        // Full labels when there's room; a narrower video (panel open, iPad portrait) gets an icon-only Adjust.
+        ViewThatFits(in: .horizontal) {
+            controlBar(iconOnlyAdjust: false)
+            controlBar(iconOnlyAdjust: true)
+        }
+        // Phone: a half-height sheet, the video stays visible and usable above it.
+        .sheet(isPresented: Binding(get: { showAdjust && !usesSidePanel }, set: { showAdjust = $0 })) {
+            adjustPanel
+                .presentationDetents([.fraction(0.5), .large])
+                .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
+        }
+    }
+
+    private func controlBar(iconOnlyAdjust: Bool) -> some View {
         HStack(spacing: 6) {
             ForEach([("Front", Float(0)), ("Right", 90), ("Rear", 180), ("Left", -90)], id: \.0) { name, yaw in
                 Button(name) {
@@ -491,10 +552,16 @@ struct SphereScreen: View {
                 }
             }
             Divider().frame(height: 16)
-            Button { showAdjust.toggle() } label: { Label("Adjust", systemImage: "slider.horizontal.3") }
-                // The button sits near the bottom of the video: open upwards, where there's room.
-                .popover(isPresented: $showAdjust, arrowEdge: .bottom) { adjustPanel }
+            Button { showAdjust.toggle() } label: {
+                if iconOnlyAdjust {
+                    Image(systemName: "slider.horizontal.3").accessibilityLabel("Adjust")
+                } else {
+                    Label("Adjust", systemImage: "slider.horizontal.3")
+                }
+            }
         }
+        .lineLimit(1)
+        .fixedSize()
         .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
         .controlSize(.small)
         .padding(6)
@@ -593,13 +660,7 @@ struct SphereScreen: View {
             }
         }
         .formStyle(.grouped)
-        // A Form has no natural height, so a popover around it collapses: give it a real size.
-        #if os(iOS)
-        .frame(minWidth: 380, idealWidth: 420, minHeight: 560, idealHeight: 660)
-        .presentationDetents([.medium, .large])     // iPhone shows it as a sheet
-        #else
-        .frame(width: 380, height: 560)
-        #endif
+        .scrollContentBackground(.hidden)
     }
 
     private var profileFooter: String {
@@ -608,7 +669,7 @@ struct SphereScreen: View {
             return "\(c.source) · changed \(c.modified.formatted(date: .abbreviated, time: .shortened))"
         }
         if !store.activeProfile.calibrated {
-            return "Positions come from this model's published size; angles are borrowed from the R1S. Fine-tune it, or use the printed-marker kit, for your own vehicle."
+            return "Estimated: this model isn't calibrated yet, so seams may not line up. Fine-tune it, or calibrate your own vehicle with the printed markers (Mac app)."
         }
         return "Fine-tune makes your own copy to adjust. Import adds a calibration.json from the printed-marker kit."
     }
@@ -666,7 +727,9 @@ struct SphereScreen: View {
                 Slider(value: value, in: range)
                 Text(String(format: fmt, value.wrappedValue))
                     .monospacedDigit()
-                    .frame(width: 44, alignment: .trailing)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(minWidth: 44, alignment: .trailing)
             }
         } label: { Text(title) }
     }
