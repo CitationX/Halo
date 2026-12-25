@@ -161,3 +161,18 @@ public struct DriveInfo: Hashable, Sendable {
     public var setupDate: Date?
     public var looksLikeRivianDrive: Bool
 }
+
+extension DriveInfo {
+    /// A name to show for the drive. iPadOS and iOS often label a USB drive with its volume ID
+    /// (e.g. "E914D4C0-F2ED-3D4C-A…"); show "Rivian Drive" for that, or "Drive" if it isn't one.
+    public var displayName: String {
+        let name = root.lastPathComponent
+        let idPattern = #"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"#
+        let shortID = #"^[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}$"#   // FAT32 serials
+        if name.isEmpty || name == "/" || name.range(of: idPattern, options: .regularExpression) != nil
+            || name.range(of: shortID, options: .regularExpression) != nil {
+            return looksLikeRivianDrive ? "Rivian Drive" : "Drive"
+        }
+        return name
+    }
+}

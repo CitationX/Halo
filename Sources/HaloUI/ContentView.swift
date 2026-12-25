@@ -152,7 +152,7 @@ public struct ContentView: View {
         .toolbar { mainToolbar }
         #endif
         #if os(macOS)
-        .navigationTitle(library.drive?.root.lastPathComponent ?? "Halo")
+        .navigationTitle(library.drive?.displayName ?? "Halo")
         #endif
         .tint(.haloAmber)
         .fileImporter(isPresented: $library.isPickingDrive, allowedContentTypes: [.folder]) { result in
@@ -284,7 +284,7 @@ struct DriveHeader: View {
             }
         } else if let drive = library.drive {
             VStack(alignment: .leading, spacing: 3) {
-                Label(drive.root.lastPathComponent, systemImage: "externaldrive.fill")
+                Label(drive.displayName, systemImage: "externaldrive.fill")
                     .font(.headline)
                     .lineLimit(1)
                 Group {
