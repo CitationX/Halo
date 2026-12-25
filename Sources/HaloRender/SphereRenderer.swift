@@ -45,13 +45,12 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
         id: "R1S", name: "R1S", calibrated: true,
         focalAt960: 321.953, cubic: 0.012814,
         cameras: [
-            .frontCenter: .init(yaw: 0.000, pitch: 38.921, roll: 0.000, position: [0.00, 0.68, 2.50]),
-            // Rear camera re-solved on Dec 24, 2026 highway footage, position included (refine_rear.py).
-            .rearCenter: .init(yaw: 11.358, pitch: 33.871, roll: -3.009, position: [0.00, 0.80, -2.39]),
-            // Left camera "stretched" so lane lines meet the rear and front cameras' at both left
-            // corners (seam_offset.py: 16 cm -> 2 cm behind, 16 cm -> 0 cm in front).
-            .sideLeft: .init(yaw: -4.631, pitch: 38.310, roll: -6.983, position: [-1.10, 1.36, 0.95]),
-            .sideRight: .init(yaw: 16.484, pitch: 45.275, roll: 8.966, position: [1.10, 1.12, 0.95]),
+            // Fitted to the ground with lanefit.py on straight stretches of two Dec 24, 2026 highway
+            // drives: lane lines run straight along the truck and line up across all four cameras.
+            .frontCenter: .init(yaw: 0.000, pitch: 35.91, roll: 2.28, position: [0.00, 0.59, 2.50]),
+            .rearCenter: .init(yaw: 8.51, pitch: 33.57, roll: 0.19, position: [0.00, 0.79, -2.39]),
+            .sideLeft: .init(yaw: -7.22, pitch: 40.60, roll: -8.05, position: [-1.10, 1.29, 0.95]),
+            .sideRight: .init(yaw: 13.76, pitch: 45.21, roll: 8.54, position: [1.10, 1.15, 0.95]),
         ],
         bodyMin: [-1.02, 0, -2.50], bodyMax: [1.02, 1.90, 2.45])
 

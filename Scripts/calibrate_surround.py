@@ -30,10 +30,10 @@ IMG_W, IMG_H = 960, 768
 PROFILES = {
     # R1S: 5,100 mm long, 3,076 mm wheelbase, ~2,078 mm wide without mirrors.
     "R1S": {
-        "frontCenter": [0.0, 0.68, 2.50],
-        "rearCenter": [0.0, 0.80, -2.39],     # solved by refine_rear.py
-        "sideLeft": [-1.10, 1.36, 0.95],      # height from seam_offset.py
-        "sideRight": [1.10, 1.12, 0.95],
+        "frontCenter": [0.0, 0.59, 2.50],     # heights from lanefit.py
+        "rearCenter": [0.0, 0.79, -2.39],
+        "sideLeft": [-1.10, 1.29, 0.95],
+        "sideRight": [1.10, 1.15, 0.95],
         "bodyMin": [-1.02, 0.0, -2.50],
         "bodyMax": [1.02, 1.90, 2.45],
     },
