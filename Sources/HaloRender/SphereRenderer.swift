@@ -46,9 +46,10 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
         focalAt960: 321.953, cubic: 0.012814,
         cameras: [
             .frontCenter: .init(yaw: 0.000, pitch: 38.921, roll: 0.000, position: [0.00, 0.68, 2.50]),
-            // Rear camera re-solved on Dec 24, 2026 highway footage, position included.
-            .rearCenter: .init(yaw: 11.358, pitch: 33.871, roll: -3.009, position: [0.00, 0.80, -2.39]),
-            .sideLeft: .init(yaw: -4.631, pitch: 41.310, roll: -6.983, position: [-1.10, 1.12, 0.95]),
+            // Rear and left cameras re-solved on Dec 24, 2026 highway footage (refine_rear.py, then
+            // refine_side.py), positions included, with the 14 m ground distance.
+            .rearCenter: .init(yaw: 11.564, pitch: 33.884, roll: -1.693, position: [0.00, 0.774, -2.369]),
+            .sideLeft: .init(yaw: -6.973, pitch: 45.549, roll: -6.590, position: [-1.10, 1.338, 0.779]),
             .sideRight: .init(yaw: 16.484, pitch: 45.275, roll: 8.966, position: [1.10, 1.12, 0.95]),
         ],
         bodyMin: [-1.02, 0, -2.50], bodyMax: [1.02, 1.90, 2.45])
@@ -288,6 +289,17 @@ public final class SphereRenderer {
     }
 
     static bool blockedByBody(float3 cam, float3 p, float3 bmin, float3 bmax) {
+        // A camera recessed slightly inside the body box (the rear camera sits a little ahead of the
+        // bumper) would see everything as blocked: test from just outside the nearest face instead.
+        if (all(cam > bmin) && all(cam < bmax)) {
+            float3 lo = cam - bmin, hi = bmax - cam;
+            float m = min(min(min(lo.x, hi.x), min(lo.y, hi.y)), min(lo.z, hi.z));
+            if (m == lo.z) cam.z = bmin.z - 0.02;
+            else if (m == hi.z) cam.z = bmax.z + 0.02;
+            else if (m == lo.x) cam.x = bmin.x - 0.02;
+            else if (m == hi.x) cam.x = bmax.x + 0.02;
+            else if (m == hi.y) cam.y = bmax.y + 0.02;
+        }
         const float fr[4] = {0.08, 0.2, 0.4, 0.7};
         for (int i = 0; i < 4; i++) {
             float3 q = cam + fr[i] * (p - cam);

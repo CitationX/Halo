@@ -15,6 +15,7 @@ from scipy.optimize import minimize
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import calibrate_surround as cs  # noqa: E402
+cs.BOWL_RADIUS = float(os.environ.get("HALO_GROUND", 14.0))   # match the app's ground distance
 from refine_rear import RearProblem  # noqa: E402  (projection and gradient helpers)
 
 
