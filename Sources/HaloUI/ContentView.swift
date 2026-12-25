@@ -353,8 +353,11 @@ struct Sidebar: View {
                         Section(section.title) {
                             ForEach(section.items) { rec in
                                 RecordingRow(recording: rec, metadata: library.metadata[rec.id])
+                                    // Keep normal text colours on the selected row (no white-on-amber).
+                                    .environment(\.backgroundProminence, .standard)
                                     .tag(rec.id)
                                     .listRowInsets(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 8))
+                                    .listRowBackground(SelectedRowBackground(selected: selection == rec.id))
                                     .contextMenu {
                                         if !library.isSample {
                                             Button(role: .destructive) { pendingDelete = rec } label: {

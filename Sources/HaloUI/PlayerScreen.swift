@@ -60,12 +60,6 @@ struct PlayerScreen: View {
                         .transition(.opacity)
                 } else {
                     CarLayoutView(focused: $focused)
-                        // Same address pill as the 360° view, at the bottom centre.
-                        .overlay(alignment: .bottom) {
-                            AddressLabel(coordinate: metadata?.location)
-                                .padding(.bottom, 8)
-                                .allowsHitTesting(false)
-                        }
                         .transition(.opacity)
                 }
             }
@@ -140,7 +134,12 @@ struct PlayerScreen: View {
                     .foregroundStyle(recording.category.color)
                     .help(recording.category.displayName)
                     .accessibilityLabel(recording.category.displayName)
-                Spacer()
+                // Where it was recorded: here rather than over the video, where it covered cameras.
+                RowAddressText(coordinate: metadata?.location)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
                 if player.isLoading { ProgressView().controlSize(.small) }
                 modePicker.frame(width: 210)
                 exportButton
@@ -158,7 +157,11 @@ struct PlayerScreen: View {
                 if let tz = Format.utcOffset(metadata?.utcOffsetSeconds) {
                     Text(tz).font(.caption).foregroundStyle(.tertiary)
                 }
-                Spacer()
+                RowAddressText(coordinate: metadata?.location)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
                 if player.isLoading { ProgressView().controlSize(.small) }
                 modePicker.frame(width: 210)
                 exportButton

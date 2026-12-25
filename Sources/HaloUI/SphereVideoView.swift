@@ -335,13 +335,8 @@ struct SphereScreen: View {
                     .padding(10)
             }
             .overlay(alignment: .bottom) {
-                if draft == nil {
-                    // The address stays on screen; the buttons come and go below it.
-                    VStack(spacing: 6) {
-                        AddressLabel(coordinate: location)
-                        if controlsVisible { controls.transition(.opacity) }
-                    }
-                    .padding(10)
+                if draft == nil && controlsVisible {
+                    controls.padding(10).transition(.opacity)
                 }
             }
             .onAppear {

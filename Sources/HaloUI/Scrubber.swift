@@ -10,6 +10,10 @@ struct Scrubber: View {
     @EnvironmentObject private var player: SyncedPlayer
     @ObservedObject private var detections = DetectionStore.shared
     @State private var dragging = false
+    /// The trigger marker grows briefly when a clip opens, so it's easy to spot.
+    @State private var pulse = false
+    /// Bumped on every jump (trigger or a people marker), for a light tap on iPhone.
+    @State private var jumps = 0
 
     /// How far before the trigger the marker jumps to.
     static let leadIn: Double = 2
@@ -41,7 +45,7 @@ struct Scrubber: View {
                         let x = thumb / 2 + width * CGFloat(min(max(moment.time / duration, 0), 1))
                         MomentMarker(kind: moment.kind)
                             .position(x: x, y: midY - 12)
-                            .highPriorityGesture(TapGesture().onEnded { player.seek(to: max(0, moment.time - 1)) })
+                            .highPriorityGesture(TapGesture().onEnded { jumps += 1; player.seek(to: max(0, moment.time - 1)) })
                             .help(moment.kind == .person ? "Person seen here" : "Animal seen here")
                             .accessibilityLabel(moment.kind == .person ? "Person at \(Format.duration(moment.time))" : "Animal at \(Format.duration(moment.time))")
                             .accessibilityAddTraits(.isButton)
@@ -53,6 +57,7 @@ struct Scrubber: View {
                 if let trigger, player.duration > 0 {
                     let x = thumb / 2 + width * CGFloat(min(max(trigger / duration, 0), 1))
                     TriggerMarker()
+                        .scaleEffect(pulse ? 1.35 : 1, anchor: .bottom)
                         .position(x: x, y: midY - 14)
                         .highPriorityGesture(TapGesture().onEnded { jumpToTrigger(trigger) })
                         .help("Triggered here · click to jump to \(Int(Self.leadIn)) s before")
@@ -95,12 +100,22 @@ struct Scrubber: View {
         }
         .frame(height: 38)
         .animation(.easeOut(duration: 0.12), value: dragging)
+        .sensoryFeedback(.impact(weight: .light), trigger: jumps)
+        .task(id: recordingID) {
+            // Once per clip: a short pulse of the trigger marker.
+            guard trigger != nil else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            withAnimation(.spring(duration: 0.3, bounce: 0.5)) { pulse = true }
+            try? await Task.sleep(for: .milliseconds(320))
+            withAnimation(.easeOut(duration: 0.3)) { pulse = false }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Playback position")
         .accessibilityValue(Format.duration(player.currentTime))
     }
 
     private func jumpToTrigger(_ trigger: Double) {
+        jumps += 1
         player.seek(to: max(0, trigger - Self.leadIn))
     }
 }

@@ -211,3 +211,20 @@ struct RowAddressText: View {
         }
     }
 }
+
+/// The selected row: a light amber tint with an accent bar on the left, instead of a solid amber box.
+struct SelectedRowBackground: View {
+    let selected: Bool
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if selected {
+                Color.haloAmber.opacity(0.16)
+                Rectangle().fill(Color.haloAmber).frame(width: 4)
+            } else {
+                Color.clear
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: selected)
+    }
+}
