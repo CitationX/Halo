@@ -43,6 +43,23 @@ struct ExportSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Length") {
+                    Picker("Length", selection: $rangeChoice) {
+                        Text("Whole clip" + (metadata.map { " (\(Format.duration($0.totalDuration)))" } ?? "")).tag("whole")
+                        if metadata?.triggerTime != nil {
+                            Text("20 seconds around the trigger").tag("trigger")
+                        }
+                        Text("Trim…").tag("custom")
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.inline)
+                    if rangeChoice == "custom" {
+                        trimControls
+                    }
+                    Toggle("Date, time and location bar", isOn: $showOverlay).tint(.haloAmber)
+                        .disabled(layoutChoice == "sphere")
+                }
+                .disabled(isBusy)
                 Section("Cameras") {
                     Picker("Cameras", selection: $layoutChoice) {
                         if recording.cameras.count > 1 { Text("All cameras").tag("all") }
@@ -72,23 +89,6 @@ struct ExportSheet: View {
                         }
                     }
                 }
-                Section("Length") {
-                    Picker("Length", selection: $rangeChoice) {
-                        Text("Whole clip" + (metadata.map { " (\(Format.duration($0.totalDuration)))" } ?? "")).tag("whole")
-                        if metadata?.triggerTime != nil {
-                            Text("20 seconds around the trigger").tag("trigger")
-                        }
-                        Text("Trim…").tag("custom")
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.inline)
-                    if rangeChoice == "custom" {
-                        trimControls
-                    }
-                    Toggle("Date, time and location bar", isOn: $showOverlay).tint(.haloAmber)
-                        .disabled(layoutChoice == "sphere")
-                }
-                .disabled(isBusy)
 
                 Section {
                     actionArea
@@ -124,6 +124,8 @@ struct ExportSheet: View {
         #endif
         .onAppear {
             if recording.cameras.count == 1 { layoutChoice = recording.cameras[0].rawValue }
+            // Screenshot / test hook: open straight to the trim editor.
+            if UserDefaults.standard.bool(forKey: "HaloExportTrim") { rangeChoice = "custom" }
             // Start the trim around where playback was: 10 s either side, inside the clip.
             trimStart = max(0, min(playhead - 10, total - 1))
             trimEnd = min(total, trimStart + 20)
@@ -210,31 +212,23 @@ struct ExportSheet: View {
         return o
     }
 
-    /// Start and end of a trimmed export, as clock times on the clip.
+    /// The camera the trim preview shows: the one being exported, else Front (or the first there is).
+    private var previewCamera: CameraPosition {
+        CameraPosition(rawValue: layoutChoice).flatMap { recording.cameras.contains($0) ? $0 : nil }
+            ?? (recording.cameras.contains(.frontCenter) ? .frontCenter : recording.cameras.first ?? .frontCenter)
+    }
+
+    /// Start and end of a trimmed export: drag the ends of the strip and watch the frame.
     @ViewBuilder private var trimControls: some View {
-        let clock = { (t: Double) in Format.clock(recording.floatingStart.addingTimeInterval(t)) }
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Start").frame(width: 44, alignment: .leading)
-                Slider(value: $trimStart, in: 0...total, step: 0.5) { Text("Start") }
-                    .onChange(of: trimStart) { _, v in if trimEnd < v + 1 { trimEnd = min(total, v + 1) } }
-                Text(clock(trimStart)).font(.caption.monospacedDigit()).frame(width: 84, alignment: .trailing)
-            }
-            HStack {
-                Text("End").frame(width: 44, alignment: .leading)
-                Slider(value: $trimEnd, in: 0...total, step: 0.5) { Text("End") }
-                    .onChange(of: trimEnd) { _, v in if trimStart > v - 1 { trimStart = max(0, v - 1) } }
-                Text(clock(trimEnd)).font(.caption.monospacedDigit()).frame(width: 84, alignment: .trailing)
-            }
-        }
+        TrimEditor(recording: recording, camera: previewCamera, total: total, start: $trimStart, end: $trimEnd)
+            .padding(.vertical, 4)
         HStack {
-            Button("Start Here") { trimStart = min(max(0, playhead), total - 1) }
-            Button("End Here") { trimEnd = max(min(total, playhead), 1) }
+            Button("Start at Playhead") { trimStart = min(max(0, playhead), trimEnd - 1) }
+            Button("End at Playhead") { trimEnd = max(min(total, playhead), trimStart + 1) }
             if let t = metadata?.triggerTime {
                 Button("Around Trigger") { trimStart = max(0, t - 10); trimEnd = min(total, t + 10) }
             }
             Spacer()
-            Text(Format.duration(trimEnd - trimStart)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
         .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
         .controlSize(.small)
