@@ -80,6 +80,7 @@ struct AddressLabel: View {
                 Color.clear.frame(width: 1, height: 1)
             }
         }
+        .animation(.easeOut(duration: 0.25), value: text)   // fades in when the address arrives
         .task(id: coordinate) {
             text = nil
             guard let coordinate else { return }

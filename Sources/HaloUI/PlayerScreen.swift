@@ -57,6 +57,7 @@ struct PlayerScreen: View {
             Group {
                 if displayMode != .layout && canShowSphere {
                     SphereScreen(location: metadata?.location)
+                        .transition(.opacity)
                 } else {
                     CarLayoutView(focused: $focused)
                         // Same address pill as the 360° view, at the bottom centre.
@@ -65,13 +66,18 @@ struct PlayerScreen: View {
                                 .padding(.bottom, 8)
                                 .allowsHitTesting(false)
                         }
+                        .transition(.opacity)
                 }
             }
+            // Cameras <-> 360°: a short crossfade instead of a hard cut.
+            .animation(.easeInOut(duration: 0.25), value: displayMode)
             .padding(.horizontal, compact ? 4 : 10)
             .padding(.vertical, compact ? 4 : 0)
             .padding(.bottom, compact ? 0 : 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.haloNight)
+            // Stop at the safe area like the header and controls (a colour background would otherwise run
+            // under the status-bar strip on the right of an unfolded iPhone Duo and look uneven).
+            .background(Color.haloNight, ignoresSafeAreaEdges: [])
             Divider()
             if hideTransport {
                 EmptyView()

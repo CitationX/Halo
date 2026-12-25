@@ -354,6 +354,8 @@ struct Sidebar: View {
                     }
                 }
                 .listStyle(.sidebar)
+                // Rows slide in and out when filtering, deleting or loading a drive.
+                .animation(.snappy(duration: 0.25), value: recordings.map(\.id))
                 #if os(iOS)
                 .listRowSpacing(2)
                 .environment(\.defaultMinListRowHeight, 40)
