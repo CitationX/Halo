@@ -56,6 +56,8 @@ public struct ContentView: View {
     /// Maximized (from the player) also hides the sidebar on iPad and Mac, so the video gets the screen.
     @AppStorage("player.maximized") private var maximized = false
     @State private var columns: NavigationSplitViewVisibility = .automatic
+    /// On a phone (one column), which column shows: the list, or the video once a clip is picked.
+    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var compact: Bool { sizeClass == .compact }
@@ -124,7 +126,7 @@ public struct ContentView: View {
     private var selected: Recording? { library.recordings.first { $0.id == selection } }
 
     public var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
             Group {
                 if compact && library.drive == nil {
                     WelcomeView()
@@ -191,11 +193,16 @@ public struct ContentView: View {
         .fileImporter(isPresented: $library.isPickingDrive, allowedContentTypes: [.folder]) { result in
             library.handlePicked(result)
         }
+        .onChange(of: compactColumn) { _, column in
+            // Back to the list on a phone: clear the pick, so tapping the same clip opens it again.
+            if compact && column == .sidebar { selection = nil }
+        }
         .onChange(of: selection) { _, newID in
             guard let rec = library.recordings.first(where: { $0.id == newID }) else {
                 player.pause()   // e.g. back to the list on iPhone
                 return
             }
+            if compact { compactColumn = .detail }
             if mode != .clips && compact { mode = .clips }
             if player.recordingID != rec.id {
                 player.load(rec, metadata: library.metadata[rec.id], autoplay: playNextPending ? true : nil)
@@ -366,7 +373,7 @@ struct Sidebar: View {
                                     .listRowInsets(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 8))
                                     .listRowBackground(SelectedRowBackground(selected: selection == rec.id))
                                     .contentShape(Rectangle())
-                                    .onTapGesture { if !systemSelection { selection = rec.id } }
+                                    .modifier(TapToSelect(enabled: !systemSelection) { selection = rec.id })
                                     .accessibilityAddTraits(selection == rec.id ? [.isSelected, .isButton] : .isButton)
                                     .contextMenu {
                                         if !library.isSample {
@@ -771,5 +778,16 @@ enum Format {
         guard let s = seconds else { return nil }
         let h = s / 3600, m = abs(s % 3600) / 60
         return m == 0 ? String(format: "UTC%+d", h) : String(format: "UTC%+d:%02d", h, m)
+    }
+}
+
+
+/// Tap-to-select for rows on iPad and Mac. Left off entirely on a phone: even a tap gesture that does
+/// nothing takes the tap away from the List, which then never selects the row.
+private struct TapToSelect: ViewModifier {
+    let enabled: Bool
+    let action: () -> Void
+    func body(content: Content) -> some View {
+        if enabled { content.onTapGesture(perform: action) } else { content }
     }
 }
