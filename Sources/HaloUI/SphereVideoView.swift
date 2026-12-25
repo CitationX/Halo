@@ -300,7 +300,7 @@ struct SphereScreen: View {
     @AppStorage("surround.groundRadius") private var groundRadius: Double = 14
     @AppStorage("surround.seamSharpness") private var seamSharpness: Double = 4
     @AppStorage("surround.eyeHeight") private var eyeHeight: Double = 1.6
-    @AppStorage("surround.autoDistance") private var autoDistance = false
+    @AppStorage("surround.autoDistance") private var autoDistance = true
     @State private var importingCalibration = false
     @State private var exportingCalibration = false
     @State private var exportDocument = CalibrationDocument(data: Data())
@@ -594,7 +594,7 @@ struct SphereScreen: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Button("Reset to defaults") {
-                groundRadius = 14; seamSharpness = 4; eyeHeight = 1.6
+                groundRadius = 14; seamSharpness = 4; eyeHeight = 1.6; autoDistance = true
             }
         }
         .formStyle(.grouped)

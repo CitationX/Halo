@@ -65,7 +65,7 @@ final class SurroundExporter: RecordingExporter {
         settings.groundRadius = Float(d.object(forKey: "surround.groundRadius") as? Double ?? 14)
         settings.seamSharpness = Float(d.object(forKey: "surround.seamSharpness") as? Double ?? 4)
         settings.eyeHeight = Float(d.object(forKey: "surround.eyeHeight") as? Double ?? 1.6)
-        let autoDistance = d.bool(forKey: "surround.autoDistance")
+        let autoDistance = d.object(forKey: "surround.autoDistance") as? Bool ?? true
         var vehicleImage: CGImage?
         var view = SphereViewState()
         var orbit = false
