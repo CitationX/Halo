@@ -118,7 +118,7 @@ struct ExportSheet: View {
                 }
             }
         }
-        .tint(.haloAmber)
+        .tint(.haloAccent)
         #if os(macOS)
         .frame(minWidth: 440, minHeight: 560)
         #endif

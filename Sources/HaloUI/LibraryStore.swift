@@ -73,7 +73,7 @@ public final class LibraryStore: ObservableObject {
         return "Plug in the SSD from your Rivian's center console. Halo opens it automatically."
         #else
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-        return "Plug the SSD from your Rivian's center console into this \(device), then tap Try Again."
+        return "Plug the SSD from your Rivian's center console into this \(device), then tap Open Drive."
         #endif
     }
 
@@ -82,7 +82,7 @@ public final class LibraryStore: ObservableObject {
         #if os(macOS)
         notice = "Drive disconnected. Plug it back in and Halo opens it again."
         #else
-        notice = "Drive disconnected. Plug it back in, then tap Try Again."
+        notice = "Drive disconnected. Plug it back in, then tap Open Drive."
         #endif
     }
 
@@ -141,6 +141,15 @@ public final class LibraryStore: ObservableObject {
     #endif
 
     public func chooseDrive() { isPickingDrive = true }
+
+    /// Welcome screen's Open Drive: the remembered drive if it's plugged in again, otherwise the picker.
+    public func openDriveFromWelcome() {
+        if hasLastDrive, let url = resolveBookmark(), Self.isReachable(url) {
+            open(url, restoring: true)
+        } else {
+            chooseDrive()
+        }
+    }
 
     /// True while the built-in sample is open rather than a real drive.
     @Published public private(set) var isSample = false

@@ -1,5 +1,10 @@
 import HaloCore
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Halo's colour palette. Warm amber on deep night blue, with earthy category colours.
 public extension Color {
@@ -17,6 +22,21 @@ public extension Color {
     static let haloSignal = Color(hex: 0xD64545)
     /// Drives.
     static let haloGlacier = Color(hex: 0x5B8DB8)
+
+    /// Amber for text, links and outlined buttons: a deeper amber in light mode (bright amber text on
+    /// white is too faint to read, about 2:1), the brand amber in dark mode. Fills keep `haloAmber`.
+    static let haloAccent = Color(light: Color(hex: 0xA35F00), dark: Color(hex: 0xF5A623))
+
+    /// A colour that differs in light and dark mode.
+    init(light: Color, dark: Color) {
+        #if os(macOS)
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(dark) : NSColor(light)
+        })
+        #else
+        self.init(uiColor: UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light) })
+        #endif
+    }
 
     init(hex: UInt32, opacity: Double = 1) {
         self.init(.sRGB,

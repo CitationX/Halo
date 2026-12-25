@@ -135,7 +135,7 @@ public struct ContentView: View {
                     TimelineView(recordings: filtered, selection: $selection) { mode = .clips }
                 } else {
                     Sidebar(recordings: filtered, selection: $selection, filter: $filter, dateFilter: $dateFilter, peopleOnly: $peopleOnly,
-                            mode: pickerInSidebar ? $mode : nil)
+                            mode: pickerInSidebar ? $mode : nil, systemSelection: compact)
                 }
             }
             .navigationSplitViewColumnWidth(min: bookLayout ? windowWidth / 2 : 270,
@@ -187,7 +187,7 @@ public struct ContentView: View {
         #if os(macOS)
         .navigationTitle(library.drive?.displayName ?? "Halo")
         #endif
-        .tint(.haloAmber)
+        .tint(.haloAccent)
         .fileImporter(isPresented: $library.isPickingDrive, allowedContentTypes: [.folder]) { result in
             library.handlePicked(result)
         }
@@ -252,6 +252,9 @@ struct Sidebar: View {
     @Binding var peopleOnly: Bool
     /// iPad: Clips / Days / Map lives here, because the sidebar's top bar is too narrow for it.
     var mode: Binding<ViewMode>? = nil
+    /// iPhone: the list's own selection (it opens the player screen). iPad / Mac: rows select on tap and
+    /// draw their own selection, since the system's selected style turns the text white and adds a ring.
+    var systemSelection = true
     @EnvironmentObject private var player: SyncedPlayer
     /// The recording waiting for "Delete?" to be confirmed.
     @State private var pendingDelete: Recording?
@@ -352,7 +355,7 @@ struct Sidebar: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                List(selection: $selection) {
+                List(selection: systemSelection ? $selection : .constant(nil)) {
                     ForEach(sections) { section in
                         Section(section.title) {
                             ForEach(section.items) { rec in
@@ -362,6 +365,9 @@ struct Sidebar: View {
                                     .tag(rec.id)
                                     .listRowInsets(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 8))
                                     .listRowBackground(SelectedRowBackground(selected: selection == rec.id))
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { if !systemSelection { selection = rec.id } }
+                                    .accessibilityAddTraits(selection == rec.id ? [.isSelected, .isButton] : .isButton)
                                     .contextMenu {
                                         if !library.isSample {
                                             Button(role: .destructive) { pendingDelete = rec } label: {
@@ -381,6 +387,8 @@ struct Sidebar: View {
                     }
                 }
                 .listStyle(.sidebar)
+                .onKeyPress(.downArrow) { moveSelection(by: 1) }
+                .onKeyPress(.upArrow) { moveSelection(by: -1) }
                 // Rows slide in and out when filtering, deleting or loading a drive.
                 .animation(.snappy(duration: 0.25), value: recordings.map(\.id))
                 #if os(iOS)
@@ -405,6 +413,16 @@ struct Sidebar: View {
     }
 
     private var deleteTitle: String { "Delete this recording?" }
+
+    /// Arrow keys: the next or previous row in list order.
+    private func moveSelection(by step: Int) -> KeyPress.Result {
+        let ordered = sections.flatMap(\.items)
+        guard !ordered.isEmpty else { return .ignored }
+        let i = ordered.firstIndex { $0.id == selection } ?? (step > 0 ? -1 : ordered.count)
+        let j = min(max(i + step, 0), ordered.count - 1)
+        selection = ordered[j].id
+        return .handled
+    }
 
     private func delete(_ rec: Recording) {
         pendingDelete = nil
@@ -656,19 +674,6 @@ struct WelcomeView: View {
                     }
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    #if os(macOS)
-                    let showRetry = !noDrive   // the Mac opens the drive by itself when it's plugged in
-                    #else
-                    let showRetry = true
-                    #endif
-                    if showRetry {
-                        Button {
-                            library.restoreLastDrive()
-                        } label: {
-                            Label("Try Again", systemImage: "arrow.clockwise")
-                        }
-                        .buttonStyle(.bordered)
-                    }
                 }
                 .padding(14)
                 .frame(maxWidth: 420)
@@ -676,7 +681,7 @@ struct WelcomeView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.haloAmber.opacity(0.5)))
             }
             Button {
-                library.chooseDrive()
+                library.openDriveFromWelcome()
             } label: {
                 Label("Open Drive", systemImage: "externaldrive.fill")
                     .font(.headline)

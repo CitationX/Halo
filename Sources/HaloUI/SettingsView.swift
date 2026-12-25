@@ -114,7 +114,7 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .tint(.haloAmber)
+        .tint(.haloAccent)
         .onAppear(perform: refreshSize)
         #if os(macOS)
         .frame(width: 460)
@@ -151,7 +151,7 @@ struct SettingsSheet: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
         }
-        .tint(.haloAmber)
+        .tint(.haloAccent)
     }
 }
 

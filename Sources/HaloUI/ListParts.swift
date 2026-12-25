@@ -12,7 +12,7 @@ struct FilterChip: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: icon).foregroundStyle(Color.haloAmber)
+            Image(systemName: icon).foregroundStyle(Color.haloAccent)
             Text(title).foregroundStyle(.secondary)
             Text(value).foregroundStyle(.primary).fontWeight(.semibold)
             Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
@@ -160,11 +160,20 @@ struct CameraSetText: View {
 /// Colored pill with the recording's type.
 struct CategoryPill: View {
     let category: ClipCategory
+    @Environment(\.colorScheme) private var scheme
+
+    /// `c` moved toward white (1) or black (0) by `amount` (0…1).
+    static func blend(_ c: Color, toward target: Float, by amount: Float) -> Color {
+        let r = c.resolve(in: EnvironmentValues())
+        let mix = { (v: Float) in Double(v + (target - v) * amount) }
+        return Color(.sRGB, red: mix(r.red), green: mix(r.green), blue: mix(r.blue), opacity: Double(r.opacity))
+    }
 
     var body: some View {
         Text(category.displayName)
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(category.color)
+            // Lighter in dark mode, deeper in light mode, so the text stands out from its tinted pill.
+            .foregroundStyle(Self.blend(category.color, toward: scheme == .dark ? 1 : 0, by: scheme == .dark ? 0.45 : 0.25))
             .lineLimit(1)
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
