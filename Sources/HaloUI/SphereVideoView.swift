@@ -222,10 +222,15 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
     private func pullFrames() {
         guard let cache = textureCache else { return }
         let now = CACurrentMediaTime()
+        // One moment for every camera: the front camera's clock (or any camera's). Asking each
+        // output for its own time let a camera that fell a frame behind stay behind, which at
+        // highway speed draws passing trucks and cliffs twice at the seams.
+        let clock = outputs[.frontCenter] ?? outputs.values.first
+        guard let shared = clock?.output.itemTime(forHostTime: now), shared.isValid else { return }
         for (cam, entry) in outputs {
-            let t = entry.output.itemTime(forHostTime: now)
-            guard entry.output.hasNewPixelBuffer(forItemTime: t),
-                  let pb = entry.output.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: nil) else { continue }
+            let t = shared
+            if frames[cam] != nil, !entry.output.hasNewPixelBuffer(forItemTime: t) { continue }
+            guard let pb = entry.output.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: nil) else { continue }
             var tex: CVMetalTexture?
             CVMetalTextureCacheCreateTextureFromImage(nil, cache, pb, nil, .bgra8Unorm,
                                                       CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb), 0, &tex)

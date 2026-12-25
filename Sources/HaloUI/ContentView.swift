@@ -43,6 +43,8 @@ public struct ContentView: View {
     @State private var mode: ViewMode = .clips
     @State private var filter: CategoryFilter = .all
     @State private var dateFilter: DateFilter = .any
+    @State private var peopleOnly = false
+    @ObservedObject private var detections = DetectionStore.shared
     @State private var showSettings = false
     /// Maximized (from the player) also hides the sidebar on iPad and Mac, so the video gets the screen.
     @AppStorage("player.maximized") private var maximized = false
@@ -107,7 +109,10 @@ public struct ContentView: View {
     }
 
     private var filtered: [Recording] {
-        library.recordings.filter { filter.matches($0.category) && dateFilter.matches($0.floatingStart) }
+        library.recordings.filter {
+            filter.matches($0.category) && dateFilter.matches($0.floatingStart)
+                && (!peopleOnly || detections.results[$0.id]?.hasPeople == true)
+        }
     }
     private var selected: Recording? { library.recordings.first { $0.id == selection } }
 
@@ -122,7 +127,7 @@ public struct ContentView: View {
                 } else if compact && mode == .timeline {
                     TimelineView(recordings: filtered, selection: $selection) { mode = .clips }
                 } else {
-                    Sidebar(recordings: filtered, selection: $selection, filter: $filter, dateFilter: $dateFilter,
+                    Sidebar(recordings: filtered, selection: $selection, filter: $filter, dateFilter: $dateFilter, peopleOnly: $peopleOnly,
                             mode: pickerInSidebar ? $mode : nil)
                 }
             }
@@ -206,6 +211,7 @@ struct Sidebar: View {
     @Binding var selection: Recording.ID?
     @Binding var filter: CategoryFilter
     @Binding var dateFilter: DateFilter
+    @Binding var peopleOnly: Bool
     /// iPad: Clips / Days / Map lives here, because the sidebar's top bar is too narrow for it.
     var mode: Binding<ViewMode>? = nil
     @EnvironmentObject private var player: SyncedPlayer
@@ -257,13 +263,33 @@ struct Sidebar: View {
                 .disabled(library.drive == nil)
             }
             HStack(spacing: 8) {
-                Picker("Show", selection: $filter) {
-                    ForEach(availableFilters) { f in
-                        Text("\(f.rawValue) (\(library.recordings.filter { f.matches($0.category) }.count))").tag(f)
+                Menu {
+                    Picker("Type", selection: $filter) {
+                        ForEach(availableFilters) { f in
+                            Text("\(f.rawValue) (\(library.recordings.filter { f.matches($0.category) }.count))").tag(f)
+                        }
                     }
+                    .pickerStyle(.inline)
+                    Divider()
+                    Toggle(isOn: $peopleOnly) {
+                        Label("Only Clips With People", systemImage: "figure.walk")
+                    }
+                } label: {
+                    Label(filter == .all ? "All Types" : filter.rawValue,
+                          systemImage: filter == .all && !peopleOnly
+                            ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                        .font(.callout)
+                        .lineLimit(1)
                 }
-                .labelsHidden()
+                .menuStyle(.button)
                 .fixedSize()
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityLabel("Filter by type: \(filter.rawValue)")
+                if peopleOnly {
+                    Image(systemName: "figure.walk").foregroundStyle(Color.haloGlacier)
+                        .accessibilityLabel("Only clips with people")
+                }
                 Spacer(minLength: 0)
                 DateFilterMenu(filter: $dateFilter, span: span)
             }
@@ -277,7 +303,7 @@ struct Sidebar: View {
                 } description: {
                     Text("Nothing matches \(filter == .all ? "" : filter.rawValue + ", ")\(dateFilter.title.lowercased()).")
                 } actions: {
-                    Button("Show All") { filter = .all; dateFilter = .any }
+                    Button("Show All") { filter = .all; dateFilter = .any; peopleOnly = false }
                 }
                 .frame(maxHeight: .infinity)
             } else {
