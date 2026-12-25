@@ -51,13 +51,20 @@ enum DetectionEngine {
     static let framesPerSecond = 1.0
     static let minimumConfidence: Float = 0.5
 
+    /// Same key every time the drive is plugged in: file names and sizes, not full paths (an iPhone or
+    /// iPad can mount the same drive at a different path each time).
     static func cacheKey(for rec: Recording) -> String {
-        let text = "v\(DetectionResult.currentVersion)|" + rec.segments.flatMap { $0.files.values.map(\.path) }.sorted().joined(separator: "|")
+        let files = rec.segments.flatMap { $0.files.values }.map { url -> String in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            return "\(url.lastPathComponent):\(size)"
+        }
+        let text = "v\(DetectionResult.currentVersion)|" + files.sorted().joined(separator: "|")
         return SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// In Application Support, which the system doesn't clear to free space (unlike Caches).
     static let cacheFolder: URL = {
-        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let dir = base.appendingPathComponent("HaloDetections", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir

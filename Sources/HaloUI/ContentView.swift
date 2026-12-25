@@ -262,7 +262,7 @@ struct Sidebar: View {
                 .padding(.bottom, 8)
                 .disabled(library.drive == nil)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Menu {
                     Picker("Type", selection: $filter) {
                         ForEach(availableFilters) { f in
@@ -270,26 +270,29 @@ struct Sidebar: View {
                         }
                     }
                     .pickerStyle(.inline)
-                    Divider()
-                    Toggle(isOn: $peopleOnly) {
-                        Label("Only Clips With People", systemImage: "figure.walk")
-                    }
                 } label: {
-                    Label(filter == .all ? "All Types" : filter.rawValue,
-                          systemImage: filter == .all && !peopleOnly
-                            ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                        .font(.callout)
-                        .lineLimit(1)
+                    FilterChip(icon: "line.3.horizontal.decrease", title: "Type:",
+                               value: filter == .all ? "All" : filter.rawValue,
+                               active: filter != .all)
                 }
                 .menuStyle(.button)
+                .buttonStyle(.plain)
                 .fixedSize()
-                .buttonStyle(.bordered)
-                .controlSize(.small)
                 .accessibilityLabel("Filter by type: \(filter.rawValue)")
-                if peopleOnly {
-                    Image(systemName: "figure.walk").foregroundStyle(Color.haloGlacier)
-                        .accessibilityLabel("Only clips with people")
+                Button { peopleOnly.toggle() } label: {
+                    Image(systemName: "figure.walk")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(peopleOnly ? Color.white : Color.haloAmber)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(peopleOnly ? Color.haloAmber : Color.haloAmber.opacity(0.1)))
+                        .overlay(Capsule().strokeBorder(Color.haloAmber.opacity(peopleOnly ? 0.9 : 0.45), lineWidth: 1))
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(peopleOnly ? "Showing only clips with people" : "Show only clips with people")
+                #if os(macOS)
+                .help("Only clips where smart review saw people")
+                #endif
                 Spacer(minLength: 0)
                 DateFilterMenu(filter: $dateFilter, span: span)
             }
@@ -301,7 +304,11 @@ struct Sidebar: View {
                 ContentUnavailableView {
                     Label("No Matching Recordings", systemImage: "calendar.badge.exclamationmark")
                 } description: {
-                    Text("Nothing matches \(filter == .all ? "" : filter.rawValue + ", ")\(dateFilter.title.lowercased()).")
+                    if peopleOnly && DetectionStore.shared.results.isEmpty {
+                        Text("No clips have been checked for people yet. Tap Find People in All Clips, or open a clip.")
+                    } else {
+                        Text("Nothing matches \(filter == .all ? "" : filter.rawValue + ", ")\(peopleOnly ? "with people, " : "")\(dateFilter.title.lowercased()).")
+                    }
                 } actions: {
                     Button("Show All") { filter = .all; dateFilter = .any; peopleOnly = false }
                 }
@@ -313,6 +320,7 @@ struct Sidebar: View {
                             ForEach(section.items) { rec in
                                 RecordingRow(recording: rec, metadata: library.metadata[rec.id])
                                     .tag(rec.id)
+                                    .listRowInsets(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 8))
                                     .contextMenu {
                                         if !library.isSample {
                                             Button(role: .destructive) { pendingDelete = rec } label: {
@@ -332,6 +340,10 @@ struct Sidebar: View {
                     }
                 }
                 .listStyle(.sidebar)
+                #if os(iOS)
+                .listRowSpacing(2)
+                .environment(\.defaultMinListRowHeight, 40)
+                #endif
             }
         }
         .confirmationDialog(deleteTitle, isPresented: Binding(get: { pendingDelete != nil },
@@ -460,15 +472,16 @@ struct FindPeopleRow: View {
 }
 
 struct RecordingRow: View {
+    static let shortDay = FloatingTime.formatter("MMM d")
     let recording: Recording
     let metadata: RecordingMetadata?
     @ObservedObject private var detections = DetectionStore.shared
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             ThumbnailImage(kind: .frame, recording: recording, location: nil,
                            placeholderSymbol: recording.category.symbolName)
-                .frame(width: 104, height: 69)
+                .frame(width: 84, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(alignment: .topLeading) {
                     Image(systemName: recording.category.symbolName)
@@ -506,18 +519,21 @@ struct RecordingRow: View {
                     }
                 }
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(Format.time(recording.floatingStart))
-                        .font(.headline)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize()
+                    Text(Self.shortDay.string(from: recording.floatingStart))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
                     Spacer(minLength: 2)
                     RecordingSizeText(recording: recording)
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
+                        .fixedSize()
                 }
-                Text(Format.day(recording.floatingStart))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
                 HStack(spacing: 6) {
                     CategoryPill(category: recording.category)
                     CameraSetGlyph(cameras: recording.cameras)
@@ -529,7 +545,7 @@ struct RecordingRow: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 0)
         .accessibilityElement(children: .combine)
     }
 }

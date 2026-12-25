@@ -1,6 +1,32 @@
 import HaloCore
 import SwiftUI
 
+// MARK: - Filter dropdown look
+
+/// "Type: All ▾": reads as a dropdown (title, value, chevron, outlined capsule); stronger when a filter is on.
+struct FilterChip: View {
+    let icon: String
+    let title: String
+    let value: String
+    var active = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon).foregroundStyle(Color.haloAmber)
+            Text(title).foregroundStyle(.secondary)
+            Text(value).foregroundStyle(.primary).fontWeight(.semibold)
+            Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+        }
+        .font(.footnote)
+        .lineLimit(1)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(Color.haloAmber.opacity(active ? 0.28 : 0.1)))
+        .overlay(Capsule().strokeBorder(Color.haloAmber.opacity(active ? 0.9 : 0.45), lineWidth: 1))
+        .contentShape(Capsule())
+    }
+}
+
 // MARK: - Date filter
 
 /// Which recordings to show by date. Recording times are floating local clock times (stored as GMT),
@@ -67,14 +93,11 @@ struct DateFilterMenu: View {
                 choosing = true
             }
         } label: {
-            Label(filter.title, systemImage: filter == .any ? "calendar" : "calendar.badge.checkmark")
-                .font(.callout)
-                .lineLimit(1)
+            FilterChip(icon: "calendar", title: "Date:", value: filter == .any ? "Any" : filter.title, active: filter != .any)
         }
         .menuStyle(.button)
+        .buttonStyle(.plain)
         .fixedSize()
-        .buttonStyle(.bordered)
-        .controlSize(.small)
         .sheet(isPresented: $choosing) {
             NavigationStack {
                 Form {

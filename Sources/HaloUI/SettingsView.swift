@@ -5,7 +5,8 @@ import SwiftUI
 enum CacheManager {
     static var folders: [URL] {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return ["HaloThumbnails", "HaloDetections"].map { base.appendingPathComponent($0, isDirectory: true) }
+        // Thumbnails can be rebuilt; people-detection results live in Application Support so they're kept.
+        return [base.appendingPathComponent("HaloThumbnails", isDirectory: true), DetectionEngine.cacheFolder]
     }
 
     /// Bytes used by Halo's caches.
