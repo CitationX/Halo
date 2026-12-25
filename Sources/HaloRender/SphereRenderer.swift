@@ -60,9 +60,10 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
             .sideLeft: .init(yaw: -7.22, pitch: 40.60, roll: -8.05, position: [-1.10, 1.29, 0.95]),
             .sideRight: .init(yaw: 13.76, pitch: 45.21, roll: 8.54, position: [1.10, 1.15, 0.95]),
         ],
-        bodyMin: [-1.02, 0, -2.50], bodyMax: [1.02, 1.90, 2.45])
+        // Body (published): 5,100 mm long (Rivian), 2,007 mm wide without mirrors, 1,964 mm tall (Rivian).
+        bodyMin: [-1.0035, 0, -2.55], bodyMax: [1.0035, 1.964, 2.55])
 
-    /// R1T: 5,515 mm long (R1S: 5,100). Same front end and mirrors, so the R1S angles are a good start.
+    /// R1T: 5,514 mm long (R1S: 5,100). Same front end and mirrors, so the R1S angles are a good start.
     public static let r1t: VehicleProfile = {
         var p = r1s
         p.id = "R1T"; p.name = "R1T"; p.calibrated = false
@@ -70,7 +71,8 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
         p.cameras[.rearCenter]!.position = [0, 0.95, -2.73]
         p.cameras[.sideLeft]!.position = [-1.10, 1.12, 1.15]
         p.cameras[.sideRight]!.position = [1.10, 1.12, 1.15]
-        p.bodyMin = [-1.02, 0, -2.70]; p.bodyMax = [1.02, 1.90, 2.65]
+        // Body (published): 5,514 mm long, 2,007 mm wide without mirrors, 1,986 mm tall.
+        p.bodyMin = [-1.0035, 0, -2.757]; p.bodyMax = [1.0035, 1.986, 2.757]
         return p
     }()
 
@@ -89,7 +91,8 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
             .sideLeft: .init(yaw: -11.99, pitch: 41.04, roll: -14.79, position: [-1.03, 1.14, 0.85]),
             .sideRight: .init(yaw: 15.53, pitch: 42.71, roll: 10.52, position: [1.03, 1.07, 0.85]),
         ]
-        p.bodyMin = [-0.95, 0, -2.36]; p.bodyMax = [0.95, 1.70, 2.36]
+        // Body (published): 4,722 mm long (Rivian), 1,904 mm wide without mirrors, 1,700 mm tall (Rivian).
+        p.bodyMin = [-0.952, 0, -2.361]; p.bodyMax = [0.952, 1.700, 2.361]
         return p
     }()
 

@@ -28,23 +28,23 @@ IMG_W, IMG_H = 960, 768
 # Body sizes are published figures; camera spots are estimates from where Rivian mounts them:
 # front camera low in the front fascia, rear camera above the plate, side cameras under the mirrors.
 PROFILES = {
-    # R1S: 5,100 mm long, 3,076 mm wheelbase, ~2,078 mm wide without mirrors.
+    # R1S (published): 5,100 mm long (Rivian), 3,075 mm wheelbase, 2,007 mm wide without mirrors, 1,964 mm tall.
     "R1S": {
         "frontCenter": [0.0, 0.59, 2.50],     # heights from lanefit.py
         "rearCenter": [0.0, 0.79, -2.39],
         "sideLeft": [-1.10, 1.29, 0.95],
         "sideRight": [1.10, 1.15, 0.95],
-        "bodyMin": [-1.02, 0.0, -2.50],
-        "bodyMax": [1.02, 1.96, 2.45],
+        "bodyMin": [-1.0035, 0.0, -2.55],     # 5,100 x 2,007 (no mirrors) x 1,964 mm
+        "bodyMax": [1.0035, 1.964, 2.55],
     },
-    # R1T: 5,515 mm long, 3,450 mm wheelbase, same front end and width as the R1S.
+    # R1T (published): 5,514 mm long, 3,449 mm wheelbase, 2,007 mm wide without mirrors, 1,986 mm tall.
     "R1T": {
         "frontCenter": [0.0, 0.68, 2.70],
         "rearCenter": [0.0, 0.95, -2.73],
         "sideLeft": [-1.10, 1.12, 1.15],
         "sideRight": [1.10, 1.12, 1.15],
-        "bodyMin": [-1.02, 0.0, -2.70],
-        "bodyMax": [1.02, 1.98, 2.65],
+        "bodyMin": [-1.0035, 0.0, -2.757],    # 5,514 x 2,007 (no mirrors) x 1,986 mm
+        "bodyMax": [1.0035, 1.986, 2.757],
     },
     # R2 (Rivian spec): 4,722 mm long, 2,935 mm wheelbase, 1,700 mm tall, ~1,904 mm wide without mirrors.
     # Body box centred on the vehicle; cameras: front fascia, above the rear plate, under the mirrors
@@ -54,8 +54,8 @@ PROFILES = {
         "rearCenter": [0.0, 0.95, -2.30],
         "sideLeft": [-1.03, 1.05, 0.85],
         "sideRight": [1.03, 1.05, 0.85],
-        "bodyMin": [-0.95, 0.0, -2.36],
-        "bodyMax": [0.95, 1.70, 2.36],
+        "bodyMin": [-0.952, 0.0, -2.361],     # 4,722 x 1,904 (no mirrors) x 1,700 mm
+        "bodyMax": [0.952, 1.700, 2.361],
     },
 }
 PROFILE = os.environ.get("RIVIAN_PROFILE", "R1S")

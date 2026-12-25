@@ -15,3 +15,5 @@ __pycache__/
 Docs/AppStore/screenshots/
 # Your own drive copies for calibration (never committed)
 /CalibrationDrives/
+# Printable marker kits (made by Scripts/marker_layout.py)
+/CalibrationKit/

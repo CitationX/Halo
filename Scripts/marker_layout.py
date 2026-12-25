@@ -21,10 +21,13 @@ import numpy as np
 ARUCO_DICT = cv2.aruco.DICT_4X4_50
 
 # Box size per vehicle: L = front line to rear line, S = centre to the outside of the tyres.
+# Body half width without mirrors (published), for the diagram.
+VEHICLE_HALF_WIDTH = {"R1S": 1.0035, "R1T": 1.0035, "R2": 0.952}
+
 VEHICLES = {
     "R1S": {"L": 5.10, "S": 1.00},
-    "R1T": {"L": 5.515, "S": 1.00},
-    "R2": {"L": 4.715, "S": 0.93},
+    "R1T": {"L": 5.514, "S": 1.00},   # 217.1 in
+    "R2": {"L": 4.722, "S": 0.93},   # Rivian spec: 4,722 mm long
 }
 
 # id, name, placement text, position as a function of (L, S) -> (x, z)
@@ -146,7 +149,7 @@ def guide_page(vehicle, marker_mm, dpi=300):
     def P(x, z):
         return (cx + x * scale, cy - z * scale)
     # vehicle body, then the tape box on top
-    bw = 0.96
+    bw = VEHICLE_HALF_WIDTH[vehicle]
     d.rounded_rectangle([P(-bw, L / 2 - 0.02), P(bw, -L / 2 + 0.02)], radius=40, outline=(60, 60, 60), width=6, fill=(235, 235, 235))
     d.rectangle([P(-S, L / 2), P(S, -L / 2)], outline=(230, 140, 20), width=8)
     d.polygon([P(0, L / 2 - 0.4), P(-0.3, L / 2 - 0.9), P(0.3, L / 2 - 0.9)], fill=(60, 60, 60))
