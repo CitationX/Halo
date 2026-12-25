@@ -31,6 +31,9 @@ struct ExportSheet: View {
     @State private var savingToFiles = false
     @State private var note: String?
     @State private var orbit = false
+    /// Save to Photos: idle, saving, saved (button turns into a check), or failed (reason in the note).
+    @State private var photos: PhotosSave = .idle
+    private enum PhotosSave { case idle, saving, saved }
     @ObservedObject private var surround = SurroundViewMemory.shared
 
     private static let triggerWindow = (before: 10.0, after: 10.0)
@@ -161,10 +164,34 @@ struct ExportSheet: View {
             .buttonStyle(.borderedProminent).tint(.haloAmber)
             .controlSize(.large)
             #if os(iOS)
-            Button {
-                Task { note = await Self.saveToPhotos(url) }
-            } label: {
-                Label("Save to Photos", systemImage: "photo.on.rectangle")
+            switch photos {
+            case .idle:
+                Button {
+                    photos = .saving
+                    note = nil
+                    Task {
+                        let (ok, message) = await Self.saveToPhotos(url)
+                        withAnimation(.snappy) { photos = ok ? .saved : .idle }
+                        if !ok { note = message }
+                    }
+                } label: {
+                    Label("Save to Photos", systemImage: "photo.on.rectangle")
+                }
+            case .saving:
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Saving to Photos…").foregroundStyle(.secondary)
+                }
+            case .saved:
+                HStack {
+                    Label("Saved to Photos", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Spacer()
+                    if let photosApp = URL(string: "photos-redirect://") {
+                        Link("Open Photos", destination: photosApp).font(.callout)
+                    }
+                }
+                .sensoryFeedback(.success, trigger: photos == .saved)
             }
             #endif
             Button { savingToFiles = true } label: {
@@ -230,6 +257,7 @@ struct ExportSheet: View {
 
     private func resetIfDone() {
         if case .done = phase { phase = .choosing }
+        photos = .idle
         note = nil
     }
 
@@ -266,18 +294,18 @@ struct ExportSheet: View {
     }
 
     #if os(iOS)
-    static func saveToPhotos(_ url: URL) async -> String {
+    static func saveToPhotos(_ url: URL) async -> (ok: Bool, message: String) {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            return "Halo needs permission to add videos. Turn it on in Settings › Halo › Photos."
+            return (false, "Halo needs permission to add videos. Turn it on in Settings › Halo › Photos.")
         }
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: nil)
             }
-            return "Saved to Photos."
+            return (true, "Saved to Photos.")
         } catch {
-            return "Couldn't save to Photos: \(error.localizedDescription)"
+            return (false, "Couldn't save to Photos: \(error.localizedDescription)")
         }
     }
     #endif
