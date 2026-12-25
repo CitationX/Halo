@@ -459,6 +459,23 @@ struct SphereScreen: View {
 
     private var adjustPanel: some View {
         Form {
+            if let c = store.activeCustom {
+                // Easy to miss: a custom profile is a frozen copy, so built-in calibration updates skip it.
+                Section {
+                    Label {
+                        Text("You're using your own profile, “\(c.name)”. Calibration improvements in new versions of Halo don't apply to it.")
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.haloAmber)
+                    }
+                    Button {
+                        store.activeID = ProfileStore.builtinID(c.vehicleID)
+                    } label: {
+                        Label("Use Built-in \(c.vehicleID)", systemImage: "arrow.uturn.backward.circle")
+                    }
+                }
+            }
             Section {
                 Picker("Profile", selection: $store.activeID) {
                     Section("Built-in") {

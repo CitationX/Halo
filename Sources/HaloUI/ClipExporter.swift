@@ -16,6 +16,8 @@ struct ExportOptions: Equatable {
         case whole
         /// From `before` seconds ahead of the trigger to `after` seconds past it.
         case aroundTrigger(before: Double, after: Double)
+        /// A trimmed part of the clip, in seconds from its start.
+        case custom(start: Double, end: Double)
     }
 
     var layout: Layout = .allCameras
@@ -163,6 +165,10 @@ final class ClipExporter {
             guard let t = metadata?.triggerTime else { return CMTimeRange(start: .zero, duration: total) }
             let start = max(0, t - before)
             let end = min(total.seconds, t + after)
+            return CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600),
+                               end: CMTime(seconds: end, preferredTimescale: 600))
+        case .custom(let s, let e):
+            let start = max(0, min(s, total.seconds)), end = max(start + 0.1, min(e, total.seconds))
             return CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600),
                                end: CMTime(seconds: end, preferredTimescale: 600))
         }

@@ -177,7 +177,7 @@ struct PlayerScreen: View {
         .help("Export or share this recording (⌘E)")
         .accessibilityLabel("Export or share")
         .sheet(isPresented: $exporting) {
-            ExportSheet(recording: recording, metadata: metadata)
+            ExportSheet(recording: recording, metadata: metadata, playhead: player.currentTime)
         }
     }
 

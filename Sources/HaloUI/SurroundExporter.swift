@@ -107,6 +107,9 @@ final class SurroundExporter: RecordingExporter {
         case .aroundTrigger(let before, let after):
             guard let t = metadata?.triggerTime else { return 0...max(total, 0.1) }
             return max(0, t - before)...min(total, t + after)
+        case .custom(let s, let e):
+            let start = max(0, min(s, total))
+            return start...max(start + 0.1, min(e, total))
         }
     }
 

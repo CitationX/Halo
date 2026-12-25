@@ -42,6 +42,7 @@ public struct ContentView: View {
     @State private var selection: Recording.ID?
     @State private var mode: ViewMode = .clips
     @State private var filter: CategoryFilter = .all
+    @State private var dateFilter: DateFilter = .any
     @State private var showSettings = false
     /// Maximized (from the player) also hides the sidebar on iPad and Mac, so the video gets the screen.
     @AppStorage("player.maximized") private var maximized = false
@@ -105,7 +106,9 @@ public struct ContentView: View {
         #endif
     }
 
-    private var filtered: [Recording] { library.recordings.filter { filter.matches($0.category) } }
+    private var filtered: [Recording] {
+        library.recordings.filter { filter.matches($0.category) && dateFilter.matches($0.floatingStart) }
+    }
     private var selected: Recording? { library.recordings.first { $0.id == selection } }
 
     public var body: some View {
@@ -119,7 +122,7 @@ public struct ContentView: View {
                 } else if compact && mode == .timeline {
                     TimelineView(recordings: filtered, selection: $selection) { mode = .clips }
                 } else {
-                    Sidebar(recordings: filtered, selection: $selection, filter: $filter,
+                    Sidebar(recordings: filtered, selection: $selection, filter: $filter, dateFilter: $dateFilter,
                             mode: pickerInSidebar ? $mode : nil)
                 }
             }
@@ -166,7 +169,10 @@ public struct ContentView: View {
             if mode != .clips && compact { mode = .clips }
             if player.recordingID != rec.id { player.load(rec, metadata: library.metadata[rec.id]) }
         }
-        .onChange(of: library.drive?.root) { _, _ in DetectionStore.shared.reset() }
+        .onChange(of: library.drive?.root) { _, root in
+            DetectionStore.shared.reset()
+            if root == nil { player.unload() }   // closed or ejected: let go of the files
+        }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
         .onChange(of: maximized) { _, big in
             guard !compact else { return }
@@ -199,8 +205,19 @@ struct Sidebar: View {
     let recordings: [Recording]
     @Binding var selection: Recording.ID?
     @Binding var filter: CategoryFilter
+    @Binding var dateFilter: DateFilter
     /// iPad: Clips / Days / Map lives here, because the sidebar's top bar is too narrow for it.
     var mode: Binding<ViewMode>? = nil
+    @EnvironmentObject private var player: SyncedPlayer
+    /// The recording waiting for "Delete?" to be confirmed.
+    @State private var pendingDelete: Recording?
+    @State private var deleteError: String?
+
+    private var span: ClosedRange<Date>? {
+        guard let a = library.recordings.map(\.floatingStart).min(),
+              let b = library.recordings.map(\.floatingStart).max() else { return nil }
+        return a...b
+    }
 
     private struct MonthSection: Identifiable {
         var id: Date
@@ -239,28 +256,83 @@ struct Sidebar: View {
                 .padding(.bottom, 8)
                 .disabled(library.drive == nil)
             }
-            Picker("Show", selection: $filter) {
-                ForEach(availableFilters) { f in
-                    Text("\(f.rawValue) (\(library.recordings.filter { f.matches($0.category) }.count))").tag(f)
+            HStack(spacing: 8) {
+                Picker("Show", selection: $filter) {
+                    ForEach(availableFilters) { f in
+                        Text("\(f.rawValue) (\(library.recordings.filter { f.matches($0.category) }.count))").tag(f)
+                    }
                 }
+                .labelsHidden()
+                .fixedSize()
+                Spacer(minLength: 0)
+                DateFilterMenu(filter: $dateFilter, span: span)
             }
-            .labelsHidden()
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
             .disabled(library.drive == nil)
 
-            List(selection: $selection) {
-                ForEach(sections) { section in
-                    Section(section.title) {
-                        ForEach(section.items) { rec in
-                            RecordingRow(recording: rec, metadata: library.metadata[rec.id])
-                                .tag(rec.id)
+            if recordings.isEmpty && !library.isScanning && library.drive != nil {
+                ContentUnavailableView {
+                    Label("No Matching Recordings", systemImage: "calendar.badge.exclamationmark")
+                } description: {
+                    Text("Nothing matches \(filter == .all ? "" : filter.rawValue + ", ")\(dateFilter.title.lowercased()).")
+                } actions: {
+                    Button("Show All") { filter = .all; dateFilter = .any }
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                List(selection: $selection) {
+                    ForEach(sections) { section in
+                        Section(section.title) {
+                            ForEach(section.items) { rec in
+                                RecordingRow(recording: rec, metadata: library.metadata[rec.id])
+                                    .tag(rec.id)
+                                    .contextMenu {
+                                        if !library.isSample {
+                                            Button(role: .destructive) { pendingDelete = rec } label: {
+                                                Label("Delete Recording…", systemImage: "trash")
+                                            }
+                                        }
+                                    }
+                                    .swipeActions(edge: .trailing) {
+                                        if !library.isSample {
+                                            Button(role: .destructive) { pendingDelete = rec } label: {
+                                                Label("Delete", systemImage: "trash")
+                                            }
+                                        }
+                                    }
+                            }
                         }
                     }
                 }
+                .listStyle(.sidebar)
             }
-            .listStyle(.sidebar)
         }
+        .confirmationDialog(deleteTitle, isPresented: Binding(get: { pendingDelete != nil },
+                                                              set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible, presenting: pendingDelete) { rec in
+            Button("Delete \(LibraryStore.files(of: rec).count) Files", role: .destructive) { delete(rec) }
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
+        } message: { rec in
+            Text("\(rec.category.displayName) from \(Format.full(rec.floatingStart)), \(LibraryStore.files(of: rec).count) video files (\(ByteCountFormatter.string(fromByteCount: LibraryStore.size(of: rec), countStyle: .file))), will be permanently removed from the drive. This can't be undone.")
+        }
+        .alert("Couldn't Delete", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteError ?? "")
+        }
+    }
+
+    private var deleteTitle: String { "Delete this recording?" }
+
+    private func delete(_ rec: Recording) {
+        pendingDelete = nil
+        // Let go of the files first if they're playing.
+        if player.recordingID == rec.id {
+            if selection == rec.id { selection = nil }
+            player.unload()
+        }
+        do { try library.delete(rec) } catch { deleteError = error.localizedDescription }
     }
 }
 
@@ -284,9 +356,21 @@ struct DriveHeader: View {
             }
         } else if let drive = library.drive {
             VStack(alignment: .leading, spacing: 3) {
-                Label(drive.displayName, systemImage: "externaldrive.fill")
-                    .font(.headline)
-                    .lineLimit(1)
+                HStack {
+                    Label(drive.displayName, systemImage: "externaldrive.fill")
+                        .font(.headline)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button { library.eject() } label: {
+                        Label("Eject", systemImage: "eject.fill")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    #if os(macOS)
+                    .help("Stop using the drive and eject it, so it's safe to unplug")
+                    #endif
+                }
                 Group {
                     if let d = drive.setupDate {
                         Text("Drive set up \(FloatingTime.formatter("MMM d, yyyy").string(from: d))")
@@ -396,35 +480,31 @@ struct RecordingRow: View {
                     }
                 }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Format.time(recording.floatingStart))
-                    .font(.headline)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(Format.time(recording.floatingStart))
+                        .font(.headline)
+                    Spacer(minLength: 2)
+                    RecordingSizeText(recording: recording)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
                 Text(Format.day(recording.floatingStart))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                HStack(spacing: 6) {
+                    CategoryPill(category: recording.category)
+                    CameraSetGlyph(cameras: recording.cameras)
+                }
+                RowAddressText(coordinate: metadata?.location)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
             .lineLimit(1)
-
-            Spacer(minLength: 4)
-
-            if let loc = metadata?.location {
-                ThumbnailImage(kind: .map, recording: recording, location: loc, placeholderSymbol: "map")
-                    .frame(width: 56, height: 56)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
-                    .help("Where this was recorded")
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 4)
-    }
-
-    private var subtitle: String {
-        let cams = recording.cameras
-        let camText = cams.count == 1 ? cams[0].displayName + " cam" : "\(cams.count) cams"
-        return recording.category.displayName + " · " + camText
+        .accessibilityElement(children: .combine)
     }
 }
 

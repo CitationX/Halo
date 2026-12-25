@@ -198,6 +198,13 @@ final class SyncedPlayer: ObservableObject {
         duration = 0
     }
 
+    /// Stop and let go of every video file (before a drive is ejected or a recording deleted).
+    func unload() {
+        teardown()
+        recordingID = nil
+        currentTime = 0
+    }
+
     // MARK: Transport
 
     func togglePlay() { isPlaying ? pause() : play() }

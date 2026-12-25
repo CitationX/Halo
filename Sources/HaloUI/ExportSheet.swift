@@ -8,7 +8,13 @@ import Photos
 struct ExportSheet: View {
     let recording: Recording
     let metadata: RecordingMetadata?
+    /// Where playback was when Export was opened (for "Start / End here").
+    var playhead: Double = 0
     @Environment(\.dismiss) private var dismiss
+    @State private var trimStart = 0.0
+    @State private var trimEnd = 0.0
+
+    private var total: Double { max(metadata?.totalDuration ?? 0, 0.1) }
 
     private enum Phase {
         case choosing
@@ -72,9 +78,13 @@ struct ExportSheet: View {
                         if metadata?.triggerTime != nil {
                             Text("20 seconds around the trigger").tag("trigger")
                         }
+                        Text("Trim…").tag("custom")
                     }
                     .labelsHidden()
                     .pickerStyle(.inline)
+                    if rangeChoice == "custom" {
+                        trimControls
+                    }
                     Toggle("Date, time and location bar", isOn: $showOverlay)
                         .disabled(layoutChoice == "sphere")
                 }
@@ -112,7 +122,14 @@ struct ExportSheet: View {
         #if os(macOS)
         .frame(minWidth: 440, minHeight: 560)
         #endif
-        .onAppear { if recording.cameras.count == 1 { layoutChoice = recording.cameras[0].rawValue } }
+        .onAppear {
+            if recording.cameras.count == 1 { layoutChoice = recording.cameras[0].rawValue }
+            // Start the trim around where playback was: 10 s either side, inside the clip.
+            trimStart = max(0, min(playhead - 10, total - 1))
+            trimEnd = min(total, trimStart + 20)
+        }
+        .onChange(of: trimStart) { _, _ in resetIfDone() }
+        .onChange(of: trimEnd) { _, _ in resetIfDone() }
         .onChange(of: layoutChoice) { _, _ in resetIfDone() }
         .onChange(of: rangeChoice) { _, _ in resetIfDone() }
         .onChange(of: showOverlay) { _, _ in resetIfDone() }
@@ -184,9 +201,43 @@ struct ExportSheet: View {
     private var options: ExportOptions {
         var o = ExportOptions()
         if let cam = CameraPosition(rawValue: layoutChoice) { o.layout = .single(cam) } else { o.layout = .allCameras }
-        o.range = rangeChoice == "trigger" ? .aroundTrigger(before: Self.triggerWindow.before, after: Self.triggerWindow.after) : .whole
+        switch rangeChoice {
+        case "trigger": o.range = .aroundTrigger(before: Self.triggerWindow.before, after: Self.triggerWindow.after)
+        case "custom": o.range = .custom(start: trimStart, end: trimEnd)
+        default: o.range = .whole
+        }
         o.showOverlay = showOverlay
         return o
+    }
+
+    /// Start and end of a trimmed export, as clock times on the clip.
+    @ViewBuilder private var trimControls: some View {
+        let clock = { (t: Double) in Format.clock(recording.floatingStart.addingTimeInterval(t)) }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Start").frame(width: 44, alignment: .leading)
+                Slider(value: $trimStart, in: 0...total, step: 0.5) { Text("Start") }
+                    .onChange(of: trimStart) { _, v in if trimEnd < v + 1 { trimEnd = min(total, v + 1) } }
+                Text(clock(trimStart)).font(.caption.monospacedDigit()).frame(width: 84, alignment: .trailing)
+            }
+            HStack {
+                Text("End").frame(width: 44, alignment: .leading)
+                Slider(value: $trimEnd, in: 0...total, step: 0.5) { Text("End") }
+                    .onChange(of: trimEnd) { _, v in if trimStart > v - 1 { trimStart = max(0, v - 1) } }
+                Text(clock(trimEnd)).font(.caption.monospacedDigit()).frame(width: 84, alignment: .trailing)
+            }
+        }
+        HStack {
+            Button("Start Here") { trimStart = min(max(0, playhead), total - 1) }
+            Button("End Here") { trimEnd = max(min(total, playhead), 1) }
+            if let t = metadata?.triggerTime {
+                Button("Around Trigger") { trimStart = max(0, t - 10); trimEnd = min(total, t + 10) }
+            }
+            Spacer()
+            Text(Format.duration(trimEnd - trimStart)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
     }
 
     private func resetIfDone() {

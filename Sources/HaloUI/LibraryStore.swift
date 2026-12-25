@@ -59,7 +59,7 @@ public final class LibraryStore: ObservableObject {
     public func checkDrive() {
         if let root = drive?.root, !isSample {
             if !Self.isReachable(root) { driveWentAway() }
-        } else if drive == nil, hasLastDrive {
+        } else if drive == nil, hasLastDrive, !ejected {
             restoreLastDrive(quietly: true)
         }
     }
@@ -155,6 +155,70 @@ public final class LibraryStore: ObservableObject {
         errorMessage = nil
     }
 
+    /// Every video file that belongs to a recording.
+    nonisolated static func files(of rec: Recording) -> [URL] {
+        rec.segments.flatMap { seg in seg.cameras.compactMap { seg.files[$0] } }
+    }
+
+    /// Total size of a recording's files on the drive, in bytes.
+    nonisolated static func size(of rec: Recording) -> Int64 {
+        files(of: rec).reduce(Int64(0)) { sum, url in
+            sum + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+    }
+
+    /// Deletes a recording's video files from the drive. Not undoable; the screens confirm first.
+    public func delete(_ rec: Recording) throws {
+        guard !isSample else { throw DeleteError(message: "The sample videos can't be deleted.") }
+        var failed: [String] = []
+        for url in Self.files(of: rec) {
+            do { try FileManager.default.removeItem(at: url) }
+            catch { if FileManager.default.fileExists(atPath: url.path) { failed.append(url.lastPathComponent) } }
+        }
+        recordings.removeAll { $0.id == rec.id }
+        metadata[rec.id] = nil
+        if !failed.isEmpty {
+            throw DeleteError(message: "Couldn't delete \(failed.count) of the files (\(failed.joined(separator: ", "))). The drive may be read-only or unplugged.")
+        }
+    }
+
+    public struct DeleteError: LocalizedError {
+        public var message: String
+        public var errorDescription: String? { message }
+    }
+
+    /// True after Eject until a drive is opened again, so Halo doesn't reopen it by itself.
+    private var ejected = false
+
+    /// Let go of the drive so it can be unplugged. On the Mac this also ejects it.
+    public func eject() {
+        guard let root = drive?.root, !isSample else { close(); return }
+        let name = drive?.displayName ?? "The drive"
+        #if os(macOS)
+        let volume = (try? root.resourceValues(forKeys: [.volumeURLKey]))?.volume ?? root
+        #endif
+        close()
+        ejected = true
+        #if os(macOS)
+        notice = "Ejecting “\(name)”…"
+        Task.detached {
+            // Give the player a moment to let go of the video files it had open.
+            try? await Task.sleep(for: .seconds(1))
+            do {
+                try NSWorkspace.shared.unmountAndEjectDevice(at: volume)
+                await MainActor.run { self.notice = "“\(name)” was ejected. You can unplug it now." }
+            } catch {
+                await MainActor.run {
+                    self.notice = "Couldn't eject “\(name)”: \(error.localizedDescription) Close any other app using it, then eject it in Finder."
+                }
+            }
+        }
+        #else
+        // Apps can't eject drives on iPhone and iPad: let go of it and point to the Files app.
+        notice = "Halo has stopped using “\(name)”. If the Files app shows an Eject button for it, use that; otherwise wait a few seconds, then unplug it."
+        #endif
+    }
+
     public func rescan() {
         if let root = drive?.root { open(root) }
     }
@@ -173,6 +237,7 @@ public final class LibraryStore: ObservableObject {
     /// screen with a note instead of showing an empty list.
     private func open(_ url: URL, restoring: Bool) {
         notice = nil
+        ejected = false
         if scopedURL != url {
             scopedURL?.stopAccessingSecurityScopedResource()
             scopedURL = url.startAccessingSecurityScopedResource() ? url : nil
