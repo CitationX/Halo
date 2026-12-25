@@ -247,7 +247,7 @@ struct SphereScreen: View {
     @State private var viewState = SphereViewState()
     @State private var showAdjust = false
 
-    @AppStorage("surround.groundRadius") private var groundRadius: Double = 8
+    @AppStorage("surround.groundRadius") private var groundRadius: Double = 14
     @AppStorage("surround.seamSharpness") private var seamSharpness: Double = 4
     @AppStorage("surround.eyeHeight") private var eyeHeight: Double = 1.6
     @State private var importingCalibration = false
@@ -507,7 +507,7 @@ struct SphereScreen: View {
                 slider("Seam sharpness", $seamSharpness, 1...12, "%.0f")
             }
             Button("Reset to defaults") {
-                groundRadius = 8; seamSharpness = 4; eyeHeight = 1.6
+                groundRadius = 14; seamSharpness = 4; eyeHeight = 1.6
             }
         }
         .formStyle(.grouped)
