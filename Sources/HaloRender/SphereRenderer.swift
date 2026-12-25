@@ -110,9 +110,8 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
 public struct SurroundSettings: Equatable, Sendable {
     public var profile: VehicleProfile = .r1s
     /// Metres: inside this distance the world is treated as flat ground; beyond it as a distant wall.
-    /// Ground out to this distance, then a "wall" for scenery. Far enough that distant mountains line up
-    /// across cameras (at 14 m they doubled); lane markings out to here stay on the ground.
-    public var groundRadius: Float = 100
+    /// Ground out to this distance, then a "wall" for scenery.
+    public var groundRadius: Float = 14
     /// Blending between cameras: low = soft blend, high = sharp seams.
     public var seamSharpness: Float = 4
     /// Height of the virtual viewpoint, metres.
@@ -121,6 +120,9 @@ public struct SurroundSettings: Equatable, Sendable {
     public var birdsEye = false
     /// The whole sphere in one 2:1 frame (equirectangular), for 360° video players. Overrides `birdsEye`.
     public var equirectangular = false
+    /// Measured scenery distance at each corner overlap (front-left, front-right, rear-left, rear-right).
+    /// nil: the same `groundRadius` all the way round.
+    public var sceneryCorners: SIMD4<Float>?
 
     public init() {}
 }
@@ -163,7 +165,8 @@ struct SurroundUniforms {
     var eye: SIMD4<Float>
     var bodyMin: SIMD4<Float>
     var bodyMax: SIMD4<Float>
-    var mode: SIMD4<Float>     // 1 = bird's-eye, half extent (m), unused, unused
+    var mode: SIMD4<Float>     // 1 = bird's-eye / 2 = 360° frame, half extent (m), 1 = automatic distance, unused
+    var corners: SIMD4<Float>  // scenery distance (m) at the front-left, front-right, rear-left, rear-right overlaps
 }
 
 struct SurroundCamParams {
@@ -246,7 +249,9 @@ public final class SphereRenderer {
             params: SIMD4(tan(view.fov * .pi / 360), aspect, settings.seamSharpness, settings.groundRadius),
             eye: SIMD4(0, settings.eyeHeight, 0, 0),
             bodyMin: SIMD4(p.bodyMin, 0), bodyMax: SIMD4(p.bodyMax, 0),
-            mode: SIMD4(settings.equirectangular ? 2 : (settings.birdsEye ? 1 : 0), view.birdsEyeHalfExtent, 0, 0))
+            mode: SIMD4(settings.equirectangular ? 2 : (settings.birdsEye ? 1 : 0), view.birdsEyeHalfExtent,
+                        settings.sceneryCorners == nil ? 0 : 1, 0),
+            corners: settings.sceneryCorners ?? SIMD4(repeating: settings.groundRadius))
     }
 
     static func camParams(_ cam: CameraPosition, texture: MTLTexture?, profile: VehicleProfile) -> SurroundCamParams {
@@ -278,7 +283,7 @@ public final class SphereRenderer {
         return o;
     }
 
-    struct Uniforms { float4 viewX; float4 viewY; float4 viewZ; float4 params; float4 eye; float4 bodyMin; float4 bodyMax; float4 mode; };
+    struct Uniforms { float4 viewX; float4 viewY; float4 viewZ; float4 params; float4 eye; float4 bodyMin; float4 bodyMax; float4 mode; float4 corners; };
     struct Cam { float4 axisX; float4 axisY; float4 axisZ; float4 position; float4 lens; float4 extra; float4 center; };
 
     // Where a view ray meets the bowl: flat ground inside radius R, a vertical wall at R beyond that.
@@ -289,6 +294,21 @@ public final class SphereRenderer {
         }
         float dxz = max(length(d.xz), 1e-4);
         return eye + (R / dxz) * d;
+    }
+
+    // Scenery distance for a view direction: the measured corner values, blended around the circle
+    // (in log space, so 20 m to 500 m changes evenly), or one value for every direction.
+    static float sceneryR(float3 d, constant Uniforms& u) {
+        if (u.mode.z < 0.5) return u.params.w;
+        float a = atan2(d.x, d.z) * 57.29578;          // -180..180, 0 = ahead, + = right
+        if (a < -130.0) a += 360.0;                     // -130..230
+        float4 c = log(max(u.corners, float4(1.0)));    // FL, FR, RL, RR
+        float l;
+        if (a < -50.0)      l = mix(c.z, c.x, (a + 130.0) / 80.0);   // rear-left -> front-left
+        else if (a < 50.0)  l = mix(c.x, c.y, (a + 50.0) / 100.0);   // front-left -> front-right
+        else if (a < 130.0) l = mix(c.y, c.w, (a - 50.0) / 80.0);    // front-right -> rear-right
+        else                l = mix(c.w, c.z, (a - 130.0) / 100.0);  // rear-right -> rear-left
+        return exp(l);
     }
 
     static bool blockedByBody(float3 cam, float3 p, float3 bmin, float3 bmax) {
@@ -353,7 +373,7 @@ public final class SphereRenderer {
             float lon = in.ndc.x * M_PI_F;
             float lat = in.ndc.y * M_PI_F * 0.5;
             d = float3(sin(lon) * cos(lat), sin(lat), cos(lon) * cos(lat));
-            p = bowlPoint(u.eye.xyz, d, u.params.w);
+            p = bowlPoint(u.eye.xyz, d, sceneryR(d, u));
         } else if (u.mode.x > 0.5) {
             // Bird's-eye: each pixel is a spot on the ground seen from straight above, front at the top.
             float ext = u.mode.y;
@@ -372,7 +392,7 @@ public final class SphereRenderer {
         } else {
             float3 v = normalize(float3(in.ndc.x * tanHalf * u.params.y, in.ndc.y * tanHalf, 1.0));
             d = normalize(u.viewX.xyz * v.x + u.viewY.xyz * v.y + u.viewZ.xyz * v.z);
-            p = bowlPoint(u.eye.xyz, d, u.params.w);
+            p = bowlPoint(u.eye.xyz, d, sceneryR(d, u));
         }
 
         float3 acc = float3(0.0);
