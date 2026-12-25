@@ -226,7 +226,7 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
         for (cam, f) in frames { if let t = CVMetalTextureGetTexture(f) { textures[cam] = t } }
         let size = view.drawableSize
         var settings = self.settings
-        if autoDistance && !settings.birdsEye {
+        if autoDistance {
             measureIfDue()
             settings.sceneryCorners = smoother.current
         }
@@ -288,8 +288,6 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
 // MARK: - The 360° screen with its controls
 
 struct SphereScreen: View {
-    /// Top-down view of the ground around the vehicle instead of looking around from inside.
-    var birdsEye = false
     /// Where the recording was made, for the address label above the controls.
     var location: Coordinate? = nil
     @EnvironmentObject private var player: SyncedPlayer
@@ -322,7 +320,6 @@ struct SphereScreen: View {
         // Hard seams while fine-tuning, so any mismatch is easy to see.
         s.seamSharpness = draft != nil ? 14 : Float(seamSharpness)
         s.eyeHeight = Float(eyeHeight)
-        s.birdsEye = birdsEye && draft == nil
         return s
     }
 
@@ -331,9 +328,6 @@ struct SphereScreen: View {
                         autoDistance: autoDistance && draft == nil,
                         onTap: { controlsVisible ? hideControls() : showControls() },
                         onInteract: { if !showAdjust { hideControls() } })
-            .overlay {
-                if settings.birdsEye { vehicleOverlay }
-            }
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(alignment: .topTrailing) {
                 HeadingIndicator(yaw: viewState.yaw)
@@ -341,12 +335,13 @@ struct SphereScreen: View {
                     .padding(10)
             }
             .overlay(alignment: .bottom) {
-                if draft == nil && controlsVisible {
+                if draft == nil {
+                    // The address stays on screen; the buttons come and go below it.
                     VStack(spacing: 6) {
                         AddressLabel(coordinate: location)
-                        controls
+                        if controlsVisible { controls.transition(.opacity) }
                     }
-                    .padding(10).transition(.opacity)
+                    .padding(10)
                 }
             }
             .onAppear {
@@ -355,11 +350,7 @@ struct SphereScreen: View {
             }
             .onChange(of: showAdjust) { _, open in if !open { showControls() } }
             // Remember what's on screen, for Export > "This view".
-            .onChange(of: viewState) { _, v in SurroundViewMemory.shared.viewState = v }
-            .onChange(of: birdsEye, initial: true) { _, bird in
-                SurroundViewMemory.shared.birdsEye = bird
-                SurroundViewMemory.shared.viewState = viewState
-            }
+            .onChange(of: viewState, initial: true) { _, v in SurroundViewMemory.shared.viewState = v }
             .overlay(alignment: editorAlignment) {
                 if draft != nil { editor.padding(10) }
             }
@@ -416,26 +407,6 @@ struct SphereScreen: View {
             }
     }
 
-    /// The vehicle illustration, placed exactly over the vehicle's footprint in the bird's-eye view.
-    /// Same mapping as the shader: screen points per metre = height / (2 × half extent), turned by the view's yaw.
-    private var vehicleOverlay: some View {
-        GeometryReader { geo in
-            let p = settings.profile
-            let ext = CGFloat(viewState.birdsEyeHalfExtent)
-            let s = geo.size.height / (2 * ext)
-            let yaw = Double(viewState.yaw) * .pi / 180
-            let cx = CGFloat((p.bodyMin.x + p.bodyMax.x) / 2), cz = CGFloat((p.bodyMin.z + p.bodyMax.z) / 2)
-            // Ground point -> view-aligned coordinates (inverse of the shader's rotation)
-            let gx = cx * CGFloat(cos(yaw)) - cz * CGFloat(sin(yaw))
-            let gy = cx * CGFloat(sin(yaw)) + cz * CGFloat(cos(yaw))
-            VehicleTopView(vehicleID: p.id)
-                .frame(width: CGFloat(p.bodyMax.x - p.bodyMin.x) * s, height: CGFloat(p.bodyMax.z - p.bodyMin.z) * s)
-                .rotationEffect(.radians(-yaw))
-                .position(x: geo.size.width / 2 + gx * s, y: geo.size.height / 2 - gy * s)
-        }
-        .allowsHitTesting(false)
-    }
-
     // MARK: Showing and hiding the on-screen controls
 
     /// How many times the gesture hint has been shown; it stops after a few.
@@ -480,20 +451,10 @@ struct SphereScreen: View {
 
     private var controls: some View {
         HStack(spacing: 6) {
-            if birdsEye {
-                Button { withAnimation { viewState = SphereViewState(fov: max(25, viewState.fov / 1.4)) }; showControls() } label: {
-                    Image(systemName: "plus.magnifyingglass")
-                }
-                Button { withAnimation { viewState = SphereViewState(fov: min(150, viewState.fov * 1.4)) }; showControls() } label: {
-                    Image(systemName: "minus.magnifyingglass")
-                }
-                Button("Front Up") { withAnimation { viewState.yaw = 0 }; showControls() }
-            } else {
-                ForEach([("Front", Float(0)), ("Right", 90), ("Rear", 180), ("Left", -90)], id: \.0) { name, yaw in
-                    Button(name) {
-                        withAnimation { viewState.yaw = yaw; viewState.pitch = -15 }
-                        showControls()
-                    }
+            ForEach([("Front", Float(0)), ("Right", 90), ("Rear", 180), ("Left", -90)], id: \.0) { name, yaw in
+                Button(name) {
+                    withAnimation { viewState.yaw = yaw; viewState.pitch = -15 }
+                    showControls()
                 }
             }
             Divider().frame(height: 16)

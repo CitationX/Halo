@@ -60,7 +60,7 @@ final class AddressLookup {
     }
 }
 
-/// "📍 Address" pill shown above the 360° / Top view controls.
+/// "📍 Address" pill shown above the 360° view controls and in the Cameras view.
 struct AddressLabel: View {
     let coordinate: Coordinate?
     @State private var text: String?

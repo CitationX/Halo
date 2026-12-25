@@ -9,7 +9,7 @@ import UIKit
 #endif
 
 enum CameraDisplayMode: String, CaseIterable, Identifiable {
-    case layout = "Cameras", sphere = "360°", birdsEye = "Top"
+    case layout = "Cameras", sphere = "360°"
     var id: String { rawValue }
 }
 
@@ -56,10 +56,10 @@ struct PlayerScreen: View {
                 .padding(.vertical, compact ? 6 : 10)
             Group {
                 if displayMode != .layout && canShowSphere {
-                    SphereScreen(birdsEye: displayMode == .birdsEye, location: metadata?.location)
+                    SphereScreen(location: metadata?.location)
                 } else {
                     CarLayoutView(focused: $focused)
-                        // Same address pill as the 360° and Top views, at the bottom centre.
+                        // Same address pill as the 360° view, at the bottom centre.
                         .overlay(alignment: .bottom) {
                             AddressLabel(coordinate: metadata?.location)
                                 .padding(.bottom, 8)

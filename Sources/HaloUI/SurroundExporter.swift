@@ -7,12 +7,11 @@ import HaloRender
 import Metal
 import SwiftUI
 
-/// The last 360° / Top view the user looked at, so Export can render "this view".
+/// The last 360° view the user looked at, so Export can render "this view".
 @MainActor
 final class SurroundViewMemory: ObservableObject {
     static let shared = SurroundViewMemory()
     @Published var viewState = SphereViewState()
-    @Published var birdsEye = false
 }
 
 /// Something the Export sheet can run.
@@ -25,11 +24,11 @@ extension ClipExporter: RecordingExporter {}
 
 /// Renders the stitched surround view of a recording into a video, frame by frame on the GPU:
 /// either the full sphere as a 360° (equirectangular) video for 360° players, or a flat video of a
-/// 360° / Top view, held still or slowly circling the vehicle.
+/// 360° view, held still or slowly circling the vehicle.
 final class SurroundExporter: RecordingExporter {
     enum Kind {
         case sphere360
-        case view(SphereViewState, birdsEye: Bool, orbit: Bool)
+        case view(SphereViewState, orbit: Bool)
     }
 
     let recording: Recording
@@ -66,29 +65,19 @@ final class SurroundExporter: RecordingExporter {
         settings.seamSharpness = Float(d.object(forKey: "surround.seamSharpness") as? Double ?? 4)
         settings.eyeHeight = Float(d.object(forKey: "surround.eyeHeight") as? Double ?? 1.6)
         let autoDistance = d.object(forKey: "surround.autoDistance") as? Bool ?? true
-        var vehicleImage: CGImage?
         var view = SphereViewState()
         var orbit = false
         switch kind {
         case .sphere360:
             settings.equirectangular = true
-        case .view(let v, let bird, let o):
+        case .view(let v, let o):
             view = v
             orbit = o
-            settings.birdsEye = bird
-            if bird {
-                let p = settings.profile
-                let s = outputSize.height / (2 * CGFloat(v.birdsEyeHalfExtent))
-                let renderer = ImageRenderer(content: VehicleTopView(vehicleID: p.id)
-                    .frame(width: CGFloat(p.bodyMax.x - p.bodyMin.x) * s, height: CGFloat(p.bodyMax.z - p.bodyMin.z) * s))
-                renderer.scale = 1
-                vehicleImage = renderer.cgImage
-            }
         }
 
-        let job = Job(recording: recording, metadata: metadata, settings: settings, autoDistance: autoDistance && !settings.birdsEye,
+        let job = Job(recording: recording, metadata: metadata, settings: settings, autoDistance: autoDistance,
                       view: view, orbit: orbit,
-                      vehicle: vehicleImage, size: outputSize, range: timeRange(),
+                      size: outputSize, range: timeRange(),
                       overlay: showOverlay && !settings.equirectangular, isCancelled: { [weak self] in self?.cancelled ?? true })
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName())
         try? FileManager.default.removeItem(at: url)
@@ -119,7 +108,7 @@ final class SurroundExporter: RecordingExporter {
         let stamp = FloatingTime.formatter("yyyy-MM-dd HHmmss").string(from: recording.floatingStart)
         switch kind {
         case .sphere360: return "Halo \(stamp) 360.mp4"
-        case .view(_, let bird, _): return "Halo \(stamp) \(bird ? "top view" : "360 view").mp4"
+        case .view: return "Halo \(stamp) 360 view.mp4"
         }
     }
 }
@@ -133,7 +122,6 @@ private struct Job: @unchecked Sendable {
     let autoDistance: Bool
     let view: SphereViewState
     let orbit: Bool
-    let vehicle: CGImage?
     let size: CGSize
     let range: ClosedRange<Double>
     let overlay: Bool
@@ -286,13 +274,10 @@ private struct Job: @unchecked Sendable {
                 }
                 _ = held
 
-                // Flat views: the vehicle drawing (Top view) and the date / time / location bar.
-                if overlay || vehicle != nil {
+                // Flat views: the date / time / location bar.
+                if overlay {
                     var image = CIImage(cvPixelBuffer: outBuffer)
-                    if let vehicle, settings.birdsEye {
-                        image = placedVehicle(vehicle, yaw: v.yaw, view: v).composited(over: image)
-                    }
-                    if overlay {
+                    do {
                         let now = recording.floatingStart.addingTimeInterval(range.lowerBound + t)
                         image = painter.bar(size: size, height: 56, now: now, subtitle: subtitle, translucent: true)
                             .composited(over: image)
@@ -319,22 +304,5 @@ private struct Job: @unchecked Sendable {
             throw writer.error ?? ClipExporter.Failure(message: "The export didn't finish.")
         }
         if frameIndex == 0 { throw ClipExporter.Failure(message: "Couldn't read the video files for this clip.") }
-    }
-
-    /// The vehicle drawing placed over its footprint, like the live Top view (CoreImage: origin bottom-left).
-    private func placedVehicle(_ cg: CGImage, yaw: Float, view: SphereViewState) -> CIImage {
-        let p = settings.profile
-        let s = size.height / (2 * CGFloat(view.birdsEyeHalfExtent))
-        let a = Double(yaw) * .pi / 180
-        let cx = CGFloat((p.bodyMin.x + p.bodyMax.x) / 2), cz = CGFloat((p.bodyMin.z + p.bodyMax.z) / 2)
-        let gx = cx * CGFloat(cos(a)) - cz * CGFloat(sin(a))
-        let gy = cx * CGFloat(sin(a)) + cz * CGFloat(cos(a))
-        let img = CIImage(cgImage: cg)
-        let w = img.extent.width, h = img.extent.height
-        // Centre on the origin, turn (counter-clockwise on screen for positive yaw), then move into place.
-        return img
-            .transformed(by: CGAffineTransform(translationX: -w / 2, y: -h / 2))
-            .transformed(by: CGAffineTransform(rotationAngle: CGFloat(a)))
-            .transformed(by: CGAffineTransform(translationX: size.width / 2 + gx * s, y: size.height / 2 + gy * s))
     }
 }

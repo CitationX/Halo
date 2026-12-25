@@ -55,7 +55,7 @@ struct ExportSheet: View {
                     Section {
                         Picker("360°", selection: $layoutChoice) {
                             Text("360° video (YouTube, VR, 360° players)").tag("sphere")
-                            Text(surround.birdsEye ? "This view (Top)" : "This view (360°)").tag("view")
+                            Text("This view (360°)").tag("view")
                         }
                         .labelsHidden()
                         .pickerStyle(.inline)
@@ -68,7 +68,7 @@ struct ExportSheet: View {
                         if layoutChoice == "sphere" {
                             Text("A 3840 × 1920 video people can look around in: upload it to YouTube or open it in a 360° player. The sky above the cameras is dark.")
                         } else if layoutChoice == "view" {
-                            Text("Exactly what the \(surround.birdsEye ? "Top" : "360°") view shows now, as a normal video" + (orbit ? ", slowly turning all the way around." : "."))
+                            Text("Exactly what the 360° view shows now, as a normal video" + (orbit ? ", slowly turning all the way around." : "."))
                         }
                     }
                 }
@@ -254,7 +254,7 @@ struct ExportSheet: View {
                                         range: options.range, showOverlay: false)
         case "view":
             exporter = SurroundExporter(recording: recording, metadata: metadata,
-                                        kind: .view(surround.viewState, birdsEye: surround.birdsEye, orbit: orbit),
+                                        kind: .view(surround.viewState, orbit: orbit),
                                         range: options.range, showOverlay: showOverlay)
         default:
             exporter = ClipExporter(recording: recording, metadata: metadata, options: options)

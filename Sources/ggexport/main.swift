@@ -4,11 +4,11 @@ import HaloRender
 @testable import HaloUI
 
 // Exports a recording the same way the app does, for testing.
-// Usage: ggexport <drive folder> [all|front|rear|left|right|360|view|top|orbit|toporbit] [whole|trigger]
+// Usage: ggexport <drive folder> [all|front|rear|left|right|360|view|orbit] [whole|trigger]
 
 let args = CommandLine.arguments
 guard args.count >= 2 else {
-    print("usage: ggexport <drive folder> [all|front|rear|left|right|360|view|top|orbit|toporbit] [whole|trigger]")
+    print("usage: ggexport <drive folder> [all|front|rear|left|right|360|view|orbit] [whole|trigger]")
     exit(1)
 }
 let recordings = DriveScanner.scan(root: URL(fileURLWithPath: args[1]))
@@ -35,11 +35,7 @@ Task { @MainActor in
             exporter = SurroundExporter(recording: rec, metadata: meta, kind: .sphere360, range: options.range, showOverlay: false)
         case "view", "orbit":
             exporter = SurroundExporter(recording: rec, metadata: meta,
-                                        kind: .view(SphereViewState(yaw: -30, pitch: -12, fov: 95), birdsEye: false, orbit: choice == "orbit"),
-                                        range: options.range, showOverlay: true)
-        case "top", "toporbit":
-            exporter = SurroundExporter(recording: rec, metadata: meta,
-                                        kind: .view(SphereViewState(yaw: 0, pitch: 0, fov: 95), birdsEye: true, orbit: choice == "toporbit"),
+                                        kind: .view(SphereViewState(yaw: -30, pitch: -12, fov: 95), orbit: choice == "orbit"),
                                         range: options.range, showOverlay: true)
         default:
             exporter = ClipExporter(recording: rec, metadata: meta, options: options)

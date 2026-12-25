@@ -31,8 +31,6 @@ let package = Package(
         .executableTarget(name: "ggexport", dependencies: ["HaloCore", "HaloRender", "HaloUI"]),
         // Finds people and animals in recordings like the app's smart review, for testing.
         .executableTarget(name: "ggdetect", dependencies: ["HaloCore", "HaloUI"]),
-        // Renders the Top view vehicle drawings to PNG, for reviewing them.
-        .executableTarget(name: "ggvehicle", dependencies: ["HaloUI"]),
         .testTarget(name: "HaloCoreTests", dependencies: ["HaloCore", "HaloRender"]),
     ],
     swiftLanguageModes: [.v5]

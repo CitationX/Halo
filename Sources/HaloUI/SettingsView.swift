@@ -160,7 +160,6 @@ extension CameraDisplayMode {
         switch self {
         case .layout: return "Cameras"
         case .sphere: return "360° view"
-        case .birdsEye: return "Top view"
         }
     }
 }

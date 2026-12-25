@@ -30,7 +30,6 @@ ALL CAMERAS, IN SYNC
 
 LOOK AROUND IN 360°
 • The four fisheye cameras stitched into one view you can drag to look around
-• Top view: a bird's-eye picture of the ground around your vehicle
 • Calibrated for the R1S, with profiles for the R1T and R2 and a fine-tune tool for your own vehicle
 
 FIND THE MOMENT
