@@ -439,10 +439,13 @@ struct DriveHeader: View {
 /// "Find People" over the whole drive, with progress while it runs.
 struct FindPeopleRow: View {
     @EnvironmentObject private var library: LibraryStore
+    @AppStorage(PeopleScope.key) private var scopeRaw = PeopleScope.gearGuard.rawValue
     @ObservedObject private var detections = DetectionStore.shared
 
     var body: some View {
-        let reviewed = library.recordings.filter { detections.results[$0.id] != nil }
+        let scope = PeopleScope(rawValue: scopeRaw) ?? .gearGuard
+        let inScope = library.recordings.filter { scope.includes($0.category) }
+        let reviewed = inScope.filter { detections.results[$0.id] != nil }
         let withPeople = reviewed.filter { detections.results[$0.id]?.hasPeople == true }.count
         if let batch = detections.batch {
             HStack(spacing: 8) {
@@ -453,18 +456,22 @@ struct FindPeopleRow: View {
                 Button("Stop") { detections.cancelAll() }
                     .font(.caption).buttonStyle(.borderless)
             }
-        } else if reviewed.count < library.recordings.count {
+        } else if inScope.isEmpty {
+            Text("No \(scope.noun) on this drive to check for people.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if reviewed.count < inScope.count {
             Button {
-                detections.analyzeAll(library.recordings, metadata: library.metadata)
+                detections.analyzeAll(inScope, metadata: library.metadata)
             } label: {
-                Label("Find People in All Clips", systemImage: "figure.walk.circle")
+                Label("Find People in \(scope.clipsName) (\(inScope.count - reviewed.count))", systemImage: "figure.walk.circle")
                     .font(.caption.weight(.semibold))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("Looks through every clip on this device for people and animals. Nothing is uploaded.")
+            .help("Looks through these clips on this device for people and animals. Nothing is uploaded. Choose which clips in Settings.")
         } else {
-            Label("\(withPeople) of \(reviewed.count) clips with people", systemImage: "figure.walk")
+            Label("\(withPeople) of \(reviewed.count) \(scope.noun) with people",
+                  systemImage: "figure.walk")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

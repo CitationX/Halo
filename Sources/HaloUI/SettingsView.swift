@@ -53,6 +53,7 @@ public struct SettingsView: View {
     @AppStorage("cameraDisplayMode") private var displayMode: CameraDisplayMode = .layout
     @AppStorage("player.maximized") private var maximized = false
     @AppStorage("smartReview.auto") private var autoReview = true
+    @AppStorage(PeopleScope.key) private var peopleScope: PeopleScope = .gearGuard
     @State private var cacheBytes: Int64?
     @Environment(\.dismiss) private var dismiss
 
@@ -68,6 +69,9 @@ public struct SettingsView: View {
             }
 
             Section {
+                Picker("Find people in", selection: $peopleScope) {
+                    ForEach(PeopleScope.allCases) { Text($0.title).tag($0) }
+                }
                 Toggle("Look for people in clips I open", isOn: $autoReview)
                 Button("Forget Smart Review Results") {
                     CacheManager.clear(onlyDetections: true)
@@ -77,7 +81,7 @@ public struct SettingsView: View {
             } header: {
                 Text("Smart review")
             } footer: {
-                Text("Halo looks for people and animals on this device with Apple's Vision framework. Nothing is uploaded.")
+                Text("Halo looks for people and animals on this device with Apple's Vision framework. Nothing is uploaded. Gear Guard clips are where a person near the parked truck matters; driving clips have pedestrians everywhere and take much longer to check.")
             }
 
             Section {

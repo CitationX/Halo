@@ -4,6 +4,49 @@ import Foundation
 import HaloCore
 import Vision
 
+/// Which recordings people detection looks at (Settings > Smart review). Gear Guard by default: that's
+/// where a person near the parked truck matters, and driving clips have pedestrians everywhere.
+enum PeopleScope: String, CaseIterable, Identifiable {
+    case gearGuard, gearGuardAndIncident, all
+    var id: String { rawValue }
+    static let key = "smartReview.scope"
+    static var current: PeopleScope { PeopleScope(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .gearGuard }
+
+    var title: String {
+        switch self {
+        case .gearGuard: return "Gear Guard"
+        case .gearGuardAndIncident: return "Gear Guard & Incident Cam"
+        case .all: return "All Recordings"
+        }
+    }
+    /// For the Find People button: "Gear Guard Clips".
+    var clipsName: String {
+        switch self {
+        case .gearGuard: return "Gear Guard Clips"
+        case .gearGuardAndIncident: return "Gear Guard & Incident Clips"
+        case .all: return "All Clips"
+        }
+    }
+
+    /// In a sentence: "Gear Guard clips".
+    var noun: String {
+        switch self {
+        case .gearGuard: return "Gear Guard clips"
+        case .gearGuardAndIncident: return "Gear Guard & Incident clips"
+        case .all: return "clips"
+        }
+    }
+
+    func includes(_ c: ClipCategory) -> Bool {
+        let gg: [ClipCategory] = [.gearGuardEvent, .gearGuardIncident, .gearGuardStarred, .gearGuardOther]
+        switch self {
+        case .gearGuard: return gg.contains(c)
+        case .gearGuardAndIncident: return gg.contains(c) || c == .incident
+        case .all: return true
+        }
+    }
+}
+
 /// Something Halo noticed in a recording.
 struct Detection: Codable, Hashable {
     enum Kind: String, Codable { case person, animal }
