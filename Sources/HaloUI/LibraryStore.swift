@@ -64,10 +64,11 @@ public final class LibraryStore: ObservableObject {
         }
     }
 
+    static let noDriveNotice = "No drive detected. Plug in your drive, then tap Try Again."
+
     private func driveWentAway() {
-        let name = drive?.root.lastPathComponent ?? lastDriveName ?? "The drive"
         close()
-        notice = "“\(name)” was disconnected. Plug it back in, then tap Try Again."
+        notice = "Drive disconnected. Plug it back in, then tap Try Again."
     }
 
     /// Try the last drive again (Try Again button, launch, coming back to the app).
@@ -75,7 +76,7 @@ public final class LibraryStore: ObservableObject {
     public func restoreLastDrive(quietly: Bool = false) {
         guard let url = resolveBookmark(), Self.isReachable(url) else {
             if !quietly {
-                notice = "“\(lastDriveName ?? "Your drive")” isn't plugged in. Plug it in, then tap Try Again, or open another drive."
+                notice = Self.noDriveNotice
             }
             return
         }
@@ -191,9 +192,8 @@ public final class LibraryStore: ObservableObject {
             let found = await Task.detached(priority: .userInitiated) { DriveScanner.scan(root: url) }.value
             guard self.drive?.root == url else { return }
             if restoring && found.isEmpty {
-                let name = url.lastPathComponent
                 self.close()
-                self.notice = "No videos found on “\(name)”. It may not be plugged in. Plug it in, then tap Try Again."
+                self.notice = Self.noDriveNotice
                 return
             }
             self.recordings = found
