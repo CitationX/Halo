@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import calibrate_surround as cs  # noqa: E402
 
 XSTEP, ZSTEP = 0.03, 0.06
-HALF_W = 1.02          # body half width (m)
+HALF_W = float(cs.BODY_MAX[0])   # body half width (m), from the vehicle profile
 # Ground patch each camera sees well: (x range, z range), metres, vehicle frame.
 PATCH = {
     "frontCenter": ((-4.5, 4.5), (2.9, 7.5)),

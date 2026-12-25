@@ -67,15 +67,20 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
         return p
     }()
 
-    /// R2: about 4,715 mm long and 1,905 mm wide. Positions estimated; not yet calibrated.
+    /// R2 (Rivian spec): 4,722 mm long, 2,935 mm wheelbase, 1,700 mm tall, ~1,904 mm wide without mirrors.
+    /// Its front and rear cameras look nearly level (R1S: about 36° down). Starting angles from the
+    /// horizon in each camera, then fitted to the ground with lanefit.py and rear_line_angles.py on
+    /// straight stretches of three Oct 3, 2026 freeway clips: lane lines run straight along the vehicle.
     public static let r2: VehicleProfile = {
         var p = r1s
-        p.id = "R2"; p.name = "R2"; p.calibrated = false
-        p.cameras[.frontCenter]!.position = [0, 0.62, 2.30]
-        p.cameras[.rearCenter]!.position = [0, 0.95, -2.33]
-        p.cameras[.sideLeft]!.position = [-1.00, 1.05, 0.85]
-        p.cameras[.sideRight]!.position = [1.00, 1.05, 0.85]
-        p.bodyMin = [-0.94, 0, -2.31]; p.bodyMax = [0.94, 1.75, 2.26]
+        p.id = "R2"; p.name = "R2"; p.calibrated = true
+        p.cameras = [
+            .frontCenter: .init(yaw: 0.00, pitch: 8.19, roll: -2.49, position: [0.00, 0.62, 2.30]),
+            .rearCenter: .init(yaw: -2.15, pitch: 20.77, roll: 2.97, position: [0.00, 0.93, -2.30]),
+            .sideLeft: .init(yaw: -11.99, pitch: 41.04, roll: -14.79, position: [-1.03, 1.14, 0.85]),
+            .sideRight: .init(yaw: 15.53, pitch: 42.71, roll: 10.52, position: [1.03, 1.07, 0.85]),
+        ]
+        p.bodyMin = [-0.95, 0, -2.36]; p.bodyMax = [0.95, 1.70, 2.36]
         return p
     }()
 

@@ -94,3 +94,16 @@ import Testing
     #expect(saved.count == 2)
     #expect(saved.contains { $0.cameras == [.frontCenter, .rearCenter] })
 }
+
+
+@Test func parsesNumberedDriveStreamFileNames() throws {
+    // Newer DriveStream layout: no "_video_", a part number at the end.
+    let p = try #require(ParsedFileName.parse("10_03_26_111300_frontCenter_001.mp4"))
+    #expect(p.camera == .frontCenter)
+    #expect(p.timestampKey == "10_03_26_111300_001")
+    #expect(p.suffix == nil)
+    let q = try #require(ParsedFileName.parse("10_03_26_111300_sideLeft_002.mp4"))
+    #expect(q.timestampKey == "10_03_26_111300_002")
+    #expect(q.floatingDate > p.floatingDate)
+    #expect(ParsedFileName.parse("10_03_26_111300_frontCenter.mp4") == nil)
+}

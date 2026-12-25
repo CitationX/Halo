@@ -31,8 +31,16 @@ public struct ParsedFileName: Equatable, Sendable {
     public static func parse(_ fileName: String) -> ParsedFileName? {
         guard fileName.lowercased().hasSuffix(".mp4"), !fileName.hasPrefix(".") else { return nil }
         let stem = String(fileName.dropLast(4))
-        let parts = stem.split(separator: "_", omittingEmptySubsequences: false).map(String.init)
-        // MM _ DD _ YY _ HHMMSS _ video _ camera [_ suffix...]
+        var parts = stem.split(separator: "_", omittingEmptySubsequences: false).map(String.init)
+        // Two layouts:
+        //   MM _ DD _ YY _ HHMMSS _ video _ camera [_ suffix...]      (saved clips, Gear Guard, older drives)
+        //   MM _ DD _ YY _ HHMMSS _ camera _ NNN                       (newer DriveStream: part number NNN)
+        var part: Int?
+        if parts.count >= 6, parts[4].lowercased() != "video", CameraPosition(fileToken: parts[4]) != nil,
+           parts[5].count == 3, let n = Int(parts[5]) {
+            part = n
+            parts = Array(parts[0...3]) + ["video", parts[4]] + Array(parts[6...])
+        }
         guard parts.count >= 6, parts[4].lowercased() == "video",
               parts[0].count == 2, parts[1].count == 2, parts[2].count == 2, parts[3].count == 6,
               let month = Int(parts[0]), let day = Int(parts[1]), let yy = Int(parts[2]),
@@ -53,8 +61,14 @@ public struct ParsedFileName: Equatable, Sendable {
         else { return nil }
 
         let suffix = parts.count > 6 ? parts[6...].joined(separator: "_") : nil
-        return ParsedFileName(timestampKey: parts[0...3].joined(separator: "_"), floatingDate: date,
-                              camera: camera, suffix: suffix)
+        var key = parts[0...3].joined(separator: "_")
+        var start = date
+        if let part {
+            // Parts of one drive share the folder's start time: keep them apart and in order.
+            key += String(format: "_%03d", part)
+            start = date.addingTimeInterval(Double(part - 1) * 0.001)
+        }
+        return ParsedFileName(timestampKey: key, floatingDate: start, camera: camera, suffix: suffix)
     }
 }
 

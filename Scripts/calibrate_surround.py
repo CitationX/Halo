@@ -35,7 +35,7 @@ PROFILES = {
         "sideLeft": [-1.10, 1.29, 0.95],
         "sideRight": [1.10, 1.15, 0.95],
         "bodyMin": [-1.02, 0.0, -2.50],
-        "bodyMax": [1.02, 1.90, 2.45],
+        "bodyMax": [1.02, 1.96, 2.45],
     },
     # R1T: 5,515 mm long, 3,450 mm wheelbase, same front end and width as the R1S.
     "R1T": {
@@ -44,16 +44,18 @@ PROFILES = {
         "sideLeft": [-1.10, 1.12, 1.15],
         "sideRight": [1.10, 1.12, 1.15],
         "bodyMin": [-1.02, 0.0, -2.70],
-        "bodyMax": [1.02, 1.90, 2.65],
+        "bodyMax": [1.02, 1.98, 2.65],
     },
-    # R2: about 4,715 mm long, 1,905 mm wide. Estimated positions.
+    # R2 (Rivian spec): 4,722 mm long, 2,935 mm wheelbase, 1,700 mm tall, ~1,904 mm wide without mirrors.
+    # Body box centred on the vehicle; cameras: front fascia, above the rear plate, under the mirrors
+    # (mirror cameras about 1.03 m out). Heights are starting values; lanefit.py fits them.
     "R2": {
         "frontCenter": [0.0, 0.62, 2.30],
-        "rearCenter": [0.0, 0.95, -2.33],
-        "sideLeft": [-1.00, 1.05, 0.85],
-        "sideRight": [1.00, 1.05, 0.85],
-        "bodyMin": [-0.94, 0.0, -2.31],
-        "bodyMax": [0.94, 1.75, 2.26],
+        "rearCenter": [0.0, 0.95, -2.30],
+        "sideLeft": [-1.03, 1.05, 0.85],
+        "sideRight": [1.03, 1.05, 0.85],
+        "bodyMin": [-0.95, 0.0, -2.36],
+        "bodyMax": [0.95, 1.70, 2.36],
     },
 }
 PROFILE = os.environ.get("RIVIAN_PROFILE", "R1S")
@@ -134,7 +136,7 @@ def unpack(theta):
 
 # f in pixels at half resolution; 190 deg equidistant over a 480 px radius is ~290.
 THETA0 = np.array([290.0, 0.0, 35.0, 0.0, 35.0, 0.0, 0.0, 35.0, 0.0, 0.0, 35.0, 0.0])
-BOUNDS = [(220, 360), (-0.12, 0.12), (10, 60), (-15, 15), (10, 60), (-15, 15),
+BOUNDS = [(220, 360), (-0.12, 0.12), (0, 60), (-15, 15), (0, 60), (-15, 15),
           (-25, 25), (10, 75), (-20, 20), (-25, 25), (10, 75), (-20, 20)]
 
 
