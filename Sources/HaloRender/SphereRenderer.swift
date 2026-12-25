@@ -21,6 +21,10 @@ public struct VehicleCameraPose: Equatable, Sendable {
     /// camera is narrower than its side cameras). Focal in pixels of a 960-px-wide image.
     public var focalAt960: Float?
     public var cubic: Float?
+    /// Hand touch-up of this camera's picture (Fine-tune): stretch across / up-down (1 = none) and
+    /// skew (horizontal slant per unit of height). Shift is `principalPoint`.
+    public var stretch: SIMD2<Float> = [1, 1]
+    public var skew: Float = 0
 
     public init(yaw: Float, pitch: Float, roll: Float, position: SIMD3<Float>, principalPoint: SIMD2<Float> = .zero,
                 focalAt960: Float? = nil, cubic: Float? = nil) {
@@ -192,8 +196,8 @@ struct SurroundCamParams {
     var axisZ: SIMD4<Float>
     var position: SIMD4<Float>
     var lens: SIMD4<Float>     // focal (px), cubic, max theta (rad), max radius (px)
-    var extra: SIMD4<Float>    // texture width, height, enabled, unused
-    var center: SIMD4<Float>   // lens centre offset from the image centre (px), unused, unused
+    var extra: SIMD4<Float>    // texture width, height, enabled, skew
+    var center: SIMD4<Float>   // lens centre offset from the image centre (px), stretch x, stretch y
 }
 
 /// Renders the four fisheye cameras as one surround view.
@@ -281,8 +285,9 @@ public final class SphereRenderer {
             axisX: SIMD4(x, 0), axisY: SIMD4(y, 0), axisZ: SIMD4(z, 0),
             position: SIMD4(pose.position, 1),
             lens: SIMD4((pose.focalAt960 ?? profile.focalAt960) * scale, pose.cubic ?? profile.cubic, 100 * .pi / 180, w / 2 * 0.97),
-            extra: SIMD4(w, h, enabled, 0),
-            center: SIMD4(pose.principalPoint.x * scale, pose.principalPoint.y * scale, 0, 0))
+            extra: SIMD4(w, h, enabled, pose.skew),
+            center: SIMD4(pose.principalPoint.x * scale, pose.principalPoint.y * scale,
+                          max(pose.stretch.x, 0.2), max(pose.stretch.y, 0.2)))
     }
 
     static let shaderSource = """
@@ -364,7 +369,11 @@ public final class SphereRenderer {
         float2 dir = float2(cx, cy);
         float len = length(dir);
         dir = len > 1e-6 ? dir / len : float2(0.0);
-        float2 uv = (c.extra.xy * 0.5 + c.center.xy + dir * r) / c.extra.xy;
+        // Hand touch-up: the picture appears stretched by center.zw and slanted by extra.w.
+        float2 o = dir * r;
+        float oy = o.y / c.center.w;
+        o = float2((o.x - c.extra.w * oy) / c.center.z, oy);
+        float2 uv = (c.extra.xy * 0.5 + c.center.xy + o) / c.extra.xy;
         if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return;
         float edge = smoothstep(0.0, 0.03, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)))
                    * smoothstep(0.0, 0.05, 1.0 - r / c.lens.w);
@@ -439,6 +448,8 @@ extension VehicleProfile {
             var principalPoint: [Float]?
             var focalPixels: Float?   // this camera's own lens, if it differs
             var cubic: Float?
+            var stretch: [Float]?     // hand touch-up
+            var skew: Float?
         }
         struct File: Decodable {
             var focalPixels: Float
@@ -456,10 +467,13 @@ extension VehicleProfile {
         for (name, cam) in file.cameras {
             guard let position = CameraPosition(fileToken: name), cam.position.count == 3 else { continue }
             let pp = cam.principalPoint.flatMap { $0.count == 2 ? SIMD2($0[0], $0[1]) * to960 : nil } ?? .zero
-            p.cameras[position] = VehicleCameraPose(yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll,
+            var pose = VehicleCameraPose(yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll,
                                                     position: SIMD3(cam.position[0], cam.position[1], cam.position[2]),
                                                     principalPoint: pp,
                                                     focalAt960: cam.focalPixels.map { $0 * to960 }, cubic: cam.cubic)
+            if let st = cam.stretch, st.count == 2 { pose.stretch = SIMD2(st[0], st[1]) }
+            pose.skew = cam.skew ?? 0
+            p.cameras[position] = pose
         }
         if let b = file.bodyMin, b.count == 3 { p.bodyMin = SIMD3(b[0], b[1], b[2]) }
         if let b = file.bodyMax, b.count == 3 { p.bodyMax = SIMD3(b[0], b[1], b[2]) }
@@ -473,6 +487,7 @@ extension VehicleProfile {
         struct Cam: Encodable {
             var yaw: Float; var pitch: Float; var roll: Float; var position: [Float]; var principalPoint: [Float]
             var focalPixels: Float?; var cubic: Float?
+            var stretch: [Float]?; var skew: Float?
         }
         struct File: Encodable {
             var imageWidth: Float = 960
@@ -491,7 +506,9 @@ extension VehicleProfile {
             cams[position.rawValue] = Cam(yaw: pose.yaw, pitch: pose.pitch, roll: pose.roll,
                                           position: [pose.position.x, pose.position.y, pose.position.z],
                                           principalPoint: [pose.principalPoint.x, pose.principalPoint.y],
-                                          focalPixels: pose.focalAt960, cubic: pose.cubic)
+                                          focalPixels: pose.focalAt960, cubic: pose.cubic,
+                                          stretch: pose.stretch == [1, 1] ? nil : [pose.stretch.x, pose.stretch.y],
+                                          skew: pose.skew == 0 ? nil : pose.skew)
         }
         let file = File(focalPixels: focalAt960, cubic: cubic, cameras: cams,
                         bodyMin: [bodyMin.x, bodyMin.y, bodyMin.z], bodyMax: [bodyMax.x, bodyMax.y, bodyMax.z],

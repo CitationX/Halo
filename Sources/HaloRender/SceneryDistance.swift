@@ -171,6 +171,8 @@ public enum SceneryDistance {
         let focal, cubic, maxR: Float
         let w, h: Float
         let center: SIMD2<Float>
+        let stretch: SIMD2<Float>
+        let skew: Float
 
         init?(_ cam: CameraPosition, profile: VehicleProfile, image: LumaImage) {
             guard let pose = profile.cameras[cam] else { return nil }
@@ -182,6 +184,8 @@ public enum SceneryDistance {
             cubic = pose.cubic ?? profile.cubic
             maxR = w / 2 * 0.97
             center = pose.principalPoint * scale
+            stretch = simd_max(pose.stretch, SIMD2(repeating: 0.2))
+            skew = pose.skew
         }
 
         func project(_ p: SIMD3<Float>) -> SIMD2<Float>? {
@@ -193,7 +197,10 @@ public enum SceneryDistance {
             if r >= maxR * 0.95 { return nil }
             let len = (cx * cx + cy * cy).squareRoot()
             let dir = len > 1e-6 ? SIMD2(cx, cy) / len : .zero
-            let uv = (SIMD2(w, h) * 0.5 + center + dir * r) / SIMD2(w, h)
+            var o = dir * r
+            let oy = o.y / stretch.y
+            o = SIMD2((o.x - skew * oy) / stretch.x, oy)   // same touch-up as the renderer
+            let uv = (SIMD2(w, h) * 0.5 + center + o) / SIMD2(w, h)
             return (uv.x > 0.02 && uv.y > 0.02 && uv.x < 0.98 && uv.y < 0.98) ? uv : nil
         }
     }

@@ -15,6 +15,8 @@ struct CalibrationEditor: View {
 
     @State private var camera: CameraPosition = .sideLeft
     @State private var showLens = false
+    // Screenshot / test hook (-HaloOpenPicture YES) opens this section.
+    @State private var showPicture = UserDefaults.standard.bool(forKey: "HaloOpenPicture")
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var compact: Bool { sizeClass == .compact }
@@ -54,6 +56,24 @@ struct CalibrationEditor: View {
             angle("Tilt", \.pitch, range: 0...80, hint: "Moves it up / down")
             angle("Roll", \.roll, range: -30...30, hint: "Rotates it")
 
+            DisclosureGroup("Stretch, skew & shift (\(label(camera)))", isExpanded: $showPicture) {
+                VStack(spacing: 8) {
+                    lensRow("Width", value: poseValue(get: { $0.stretch.x }, set: { $0.stretch.x = $1 }, default: 1),
+                            range: 0.80...1.25, step: 0.005, fmt: "%.3f")
+                    lensRow("Height", value: poseValue(get: { $0.stretch.y }, set: { $0.stretch.y = $1 }, default: 1),
+                            range: 0.80...1.25, step: 0.005, fmt: "%.3f")
+                    lensRow("Skew", value: poseValue(get: { $0.skew }, set: { $0.skew = $1 }, default: 0),
+                            range: -0.20...0.20, step: 0.005, fmt: "%.3f")
+                    // Shift moves the picture; it's stored as the lens centre, which moves the opposite way.
+                    lensRow("Shift X", value: poseValue(get: { -$0.principalPoint.x }, set: { $0.principalPoint.x = -$1 }, default: 0),
+                            range: -40...40, step: 0.5, fmt: "%.1f")
+                    lensRow("Shift Y", value: poseValue(get: { -$0.principalPoint.y }, set: { $0.principalPoint.y = -$1 }, default: 0),
+                            range: -40...40, step: 0.5, fmt: "%.1f")
+                }
+                .padding(.top, 6)
+            }
+            .font(.callout)
+
             DisclosureGroup("Lens (all cameras)", isExpanded: $showLens) {
                 VStack(spacing: 8) {
                     lensRow("Zoom", value: Binding(get: { Double(draft.focalAt960) }, set: { draft.focalAt960 = Float($0) }),
@@ -77,7 +97,7 @@ struct CalibrationEditor: View {
             .font(.callout)
 
             if !compact {
-                Text("Tip: look at a seam with lane lines or a curb (the corners of the vehicle) and nudge the side camera's Turn until the lines meet, then Tilt until they're level.")
+                Text("Tip: look at a seam with lane lines or a curb (the corners of the vehicle) and nudge the side camera's Turn until the lines meet, then Tilt until they're level. Use stretch, skew and shift last: they line up one distance best.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -128,15 +148,25 @@ struct CalibrationEditor: View {
         }
     }
 
+    /// A value of the selected camera's pose, for the stretch / skew / shift rows.
+    private func poseValue(get: @escaping (VehicleCameraPose) -> Float,
+                           set: @escaping (inout VehicleCameraPose, Float) -> Void, default d: Float) -> Binding<Double> {
+        Binding(
+            get: { Double(draft.cameras[camera].map(get) ?? d) },
+            set: { v in if draft.cameras[camera] != nil { set(&draft.cameras[camera]!, Float(v)) } })
+    }
+
     private func lensRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double, fmt: String) -> some View {
         HStack(spacing: 8) {
-            Text(title).frame(width: 46, alignment: .leading)
+            Text(title).frame(width: 58, alignment: .leading)
             Button { value.wrappedValue = max(range.lowerBound, value.wrappedValue - step) } label: { Image(systemName: "minus") }
             Slider(value: value, in: range)
             Button { value.wrappedValue = min(range.upperBound, value.wrappedValue + step) } label: { Image(systemName: "plus") }
-            Text(String(format: fmt, value.wrappedValue))
+            // (+ 0 turns -0.0 into 0.0)
+            Text(String(format: fmt, value.wrappedValue == 0 ? 0 : value.wrappedValue))
                 .monospacedDigit()
-                .frame(width: 48, alignment: .trailing)
+                .lineLimit(1)
+                .frame(width: 54, alignment: .trailing)
         }
         .buttonStyle(.bordered).tint(.haloAmber).foregroundStyle(Color.haloAccent)
         .controlSize(.small)
