@@ -315,6 +315,11 @@ struct SphereScreen: View {
                     try? await Task.sleep(for: .seconds(1))
                     beginFineTune()
                 }
+                // "-HaloOpenAdjust YES" opens the Adjust panel (screenshots, testing).
+                if UserDefaults.standard.bool(forKey: "HaloOpenAdjust") {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    showAdjust = true
+                }
             }
             .fileImporter(isPresented: $importingCalibration, allowedContentTypes: [.json]) { result in
                 switch result {
@@ -437,7 +442,8 @@ struct SphereScreen: View {
             }
             Divider().frame(height: 16)
             Button { showAdjust.toggle() } label: { Label("Adjust", systemImage: "slider.horizontal.3") }
-                .popover(isPresented: $showAdjust, arrowEdge: .top) { adjustPanel }
+                // The button sits near the bottom of the video: open upwards, where there's room.
+                .popover(isPresented: $showAdjust, arrowEdge: .bottom) { adjustPanel }
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
@@ -511,7 +517,13 @@ struct SphereScreen: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 360)
+        // A Form has no natural height, so a popover around it collapses: give it a real size.
+        #if os(iOS)
+        .frame(minWidth: 380, idealWidth: 420, minHeight: 560, idealHeight: 660)
+        .presentationDetents([.medium, .large])     // iPhone shows it as a sheet
+        #else
+        .frame(width: 380, height: 560)
+        #endif
     }
 
     private var profileFooter: String {
