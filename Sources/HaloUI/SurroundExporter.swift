@@ -250,11 +250,12 @@ private struct Job: @unchecked Sendable {
                 guard let cb = queue.makeCommandBuffer(), let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { continue }
                 var frameSettings = settings
                 if autoDistance {
-                    if frameIndex % 30 == 0 {
+                    // Measured once, on the first frame, then kept for the whole export (like playback).
+                    if frameIndex == 0 {
                         let lumas = lastFrames.compactMapValues { LumaImage(pixelBuffer: $0) }
                         smoother.update(SceneryDistance.estimate(frames: lumas, profile: settings.profile,
                                                                  eyeHeight: settings.eyeHeight),
-                                        fallback: settings.groundRadius, rate: frameIndex == 0 ? 1 : 0.35)
+                                        fallback: settings.groundRadius, rate: 1, drift: 0)
                     }
                     frameSettings.sceneryCorners = smoother.current
                 }

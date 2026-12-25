@@ -171,12 +171,24 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
     var viewState = SphereViewState()
     var settings = SurroundSettings()
     var autoDistance = false {
-        didSet { if autoDistance != oldValue { smoother.reset(to: settings.groundRadius) } }
+        didSet { if autoDistance != oldValue { restartMeasuring() } }
     }
-    private let smoother = SceneryDistanceSmoother(fallback: 14)
     private var measuring = false
     private var lastMeasure: CFTimeInterval = 0
     private var lastMeasured: [CameraPosition: UnsafeMutableRawPointer] = [:]
+    /// The scenery distance is measured once per recording, at the start, then kept for the whole clip.
+    private var measuredOnce = false
+    /// Distance per corner from that measurement; nil = unsure there (uses the "When unsure" setting).
+    private var measured: [Float?] = []
+    private var attempts = 0
+    private static let maxAttempts = 3
+
+    private func restartMeasuring() {
+        measured = []
+        measuredOnce = false
+        attempts = 0
+        lastMeasured = [:]
+    }
 
     override init() {
         device = MTLCreateSystemDefaultDevice()!
@@ -193,7 +205,7 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
             outputs[cam] = nil
             frames[cam] = nil
             buffers[cam] = nil
-            smoother.reset(to: settings.groundRadius)   // new recording: start from the setting
+            restartMeasuring()   // new recording: measure again at its start
         }
         for (cam, player) in players where SphereRenderer.cameraOrder.contains(cam) {
             guard outputs[cam] == nil, let item = player.currentItem else { continue }
@@ -228,7 +240,8 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
         var settings = self.settings
         if autoDistance {
             measureIfDue()
-            settings.sceneryCorners = smoother.current
+            let d = (0..<4).map { $0 < measured.count ? measured[$0] ?? settings.groundRadius : settings.groundRadius }
+            settings.sceneryCorners = SIMD4(d[0], d[1], d[2], d[3])
         }
         renderer.encode(into: encoder, textures: textures, view: viewState, settings: settings,
                         aspect: Float(size.width / max(size.height, 1)))
@@ -262,24 +275,30 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
         }
     }
 
-    /// About twice a second, in the background: measure how far the scenery is at each corner.
-    /// Skipped while the frames haven't changed (paused) or a measurement is still running.
+    /// Once, at the start of a recording: measure how far the scenery is at each corner, in the
+    /// background. If every corner comes out unsure, try again on a later frame (up to 3 times, about
+    /// half a second apart), then keep what was found for the rest of the clip.
     private func measureIfDue() {
         let now = CACurrentMediaTime()
-        guard !measuring, now - lastMeasure > 0.4, buffers.count >= 2 else { return }
+        guard !measuredOnce, !measuring, now - lastMeasure > 0.5, buffers.count >= 2 else { return }
         let ids = buffers.mapValues { Unmanaged.passUnretained($0).toOpaque() }
         guard ids != lastMeasured else { return }
         measuring = true
         lastMeasure = now
         lastMeasured = ids
-        let snapshot = buffers, profile = settings.profile, eye = settings.eyeHeight, fallback = settings.groundRadius
-        let smoother = self.smoother
+        let snapshot = buffers, profile = settings.profile, eye = settings.eyeHeight
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let lumas = snapshot.compactMapValues { LumaImage(pixelBuffer: $0) }
             let e = SceneryDistance.estimate(frames: lumas, profile: profile, eyeHeight: eye)
             DispatchQueue.main.async {
-                smoother.update(e, fallback: fallback)
-                self?.measuring = false
+                guard let self else { return }
+                self.measuring = false
+                self.attempts += 1
+                let sure = e.distances.contains { $0 != nil }
+                if sure || self.attempts >= Self.maxAttempts {
+                    self.measured = e.distances
+                    self.measuredOnce = true
+                }
             }
         }
     }
