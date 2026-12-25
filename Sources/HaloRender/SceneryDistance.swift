@@ -1,3 +1,4 @@
+import Accelerate
 import CoreGraphics
 import CoreVideo
 import Foundation
@@ -13,32 +14,36 @@ public struct LumaImage: Sendable {
     public let sourceHeight: Int
     let pixels: [UInt8]
 
-    /// Half-size luma from a BGRA video frame.
+    /// Quarter-size luma from a BGRA video frame. Shrunk with Accelerate (fast in any build); the shrink
+    /// also blurs, on purpose, so small differences in sharpness and calibration between cameras count less.
     public init?(pixelBuffer pb: CVPixelBuffer) {
         guard CVPixelBufferGetPixelFormatType(pb) == kCVPixelFormatType_32BGRA else { return nil }
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(pb) else { return nil }
-        let sw = CVPixelBufferGetWidth(pb), sh = CVPixelBufferGetHeight(pb), row = CVPixelBufferGetBytesPerRow(pb)
-        let w = sw / 2, h = sh / 2
+        let sw = CVPixelBufferGetWidth(pb), sh = CVPixelBufferGetHeight(pb)
+        let w = sw / 4, h = sh / 4
+        var src = vImage_Buffer(data: base, height: vImagePixelCount(sh), width: vImagePixelCount(sw),
+                                rowBytes: CVPixelBufferGetBytesPerRow(pb))
+        var small = [UInt8](repeating: 0, count: w * h * 4)
         var out = [UInt8](repeating: 0, count: w * h)
-        let src = base.assumingMemoryBound(to: UInt8.self)
-        out.withUnsafeMutableBufferPointer { dst in
-            for y in 0..<h {
-                let r = src + (y * 2) * row
-                for x in 0..<w {
-                    let p = r + x * 8
-                    // BGRA -> luma (integer approximation of Rec. 601)
-                    dst[y * w + x] = UInt8((Int(p[0]) * 29 + Int(p[1]) * 150 + Int(p[2]) * 77) >> 8)
-                }
+        let ok = small.withUnsafeMutableBytes { sbuf -> Bool in
+            var dst = vImage_Buffer(data: sbuf.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
+            guard vImageScale_ARGB8888(&src, &dst, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError else { return false }
+            return out.withUnsafeMutableBytes { obuf -> Bool in
+                var gray = vImage_Buffer(data: obuf.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w)
+                // BGRA -> luma (Rec. 601): weights for B, G, R, A, scaled by 256.
+                let coeffs: [Int16] = [29, 150, 77, 0]
+                return vImageMatrixMultiply_ARGB8888ToPlanar8(&dst, &gray, coeffs, 256, nil, 0, vImage_Flags(kvImageNoFlags)) == kvImageNoError
             }
         }
+        guard ok else { return nil }
         self.init(width: w, height: h, sourceWidth: sw, sourceHeight: sh, pixels: out)
     }
 
-    /// Half-size luma from a still image (tools and tests).
+    /// Quarter-size luma from a still image (tools and tests).
     public init?(cgImage img: CGImage) {
-        let sw = img.width, sh = img.height, w = sw / 2, h = sh / 2
+        let sw = img.width, sh = img.height, w = sw / 4, h = sh / 4
         var out = [UInt8](repeating: 0, count: w * h)
         let ok = out.withUnsafeMutableBytes { buf -> Bool in
             guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
@@ -77,7 +82,9 @@ public enum SceneryDistance {
         (.frontCenter, .sideLeft, -50), (.frontCenter, .sideRight, 50),
         (.rearCenter, .sideLeft, -130), (.rearCenter, .sideRight, 130),
     ]
-    public static let candidates: [Float] = [6, 9, 13, 19, 28, 40, 60, 90, 135, 200, 300, 450, 700, 1000]
+    /// Print the match score for every candidate distance (tools only).
+    nonisolated(unsafe) public static var debug = false
+    public static let candidates: [Float] = [6, 10, 16, 25, 40, 65, 120, 300, 1000]
 
     public struct Estimate: Sendable {
         /// Metres for each corner (front-left, front-right, rear-left, rear-right); nil where unsure.
@@ -95,8 +102,8 @@ public enum SceneryDistance {
             }
             // Directions around the corner, from a little below the horizon to well above it.
             var dirs: [SIMD3<Float>] = []
-            for az in stride(from: az0 - 14, through: az0 + 14, by: 1.4) {
-                for el in stride(from: Float(-4), through: 12, by: 1.2) {
+            for az in stride(from: az0 - 14, through: az0 + 14, by: 2) {
+                for el in stride(from: Float(-4), through: 12, by: 1.6) {
                     let A = az * .pi / 180, E = el * .pi / 180
                     dirs.append(SIMD3(sin(A) * cos(E), sin(E), cos(A) * cos(E)))
                 }
@@ -113,12 +120,15 @@ public enum SceneryDistance {
                     if sa < 0 || sb < 0 { continue }
                     va.append(sa); vb.append(sb)
                 }
-                scores.append(va.count >= 60 ? ncc(va, vb) : -1)
+                scores.append(va.count >= 40 ? ncc(va, vb) : -1)
             }
-            guard let best = scores.indices.max(by: { scores[$0] < scores[$1] }) else { result.append(nil); continue }
-            let spread = scores[best] - (scores.filter { $0 > -1 }.min() ?? scores[best])
+            if debug { print("  \(a.rawValue)/\(b.rawValue): " + zip(candidates, scores).map { "\(Int($0)):\(String(format: "%.2f", $1))" }.joined(separator: " ")) }
+            guard let top = scores.indices.max(by: { scores[$0] < scores[$1] }) else { result.append(nil); continue }
+            // Where the score levels off (distant scenery), take the farthest distance that's about as good.
+            let best = scores.indices.last(where: { $0 >= top && scores[$0] >= scores[top] - 0.015 }) ?? top
+            let spread = scores[top] - (scores.filter { $0 > -1 }.min() ?? scores[top])
             // Only trust a clear answer: enough agreement, and distances that make a difference.
-            result.append(scores[best] > 0.55 && spread > 0.04 ? candidates[best] : nil)
+            result.append(scores[top] > 0.5 && spread > 0.04 ? candidates[best] : nil)
         }
         return Estimate(distances: result)
     }
@@ -189,22 +199,23 @@ public enum SceneryDistance {
     }
 }
 
-/// Eases measured distances in over time and holds the last good value when a measurement is unsure.
-public final class SceneryDistanceSmoother {
+/// Eases measured distances in over time. Where a measurement is unsure, drifts slowly back to the
+/// fallback (the Scenery distance setting), so a far value from open country doesn't linger in town.
+public final class SceneryDistanceSmoother: @unchecked Sendable {
     public private(set) var current: SIMD4<Float>
-    private let fallback: Float
 
     public init(fallback: Float) {
-        self.fallback = fallback
         current = SIMD4(repeating: fallback)
     }
 
-    /// `rate`: how far to move toward the new value (0…1) per update.
-    public func update(_ e: SceneryDistance.Estimate, rate: Float = 0.35) {
+    public func reset(to fallback: Float) { current = SIMD4(repeating: fallback) }
+
+    /// `rate`: how far to move toward a confident measurement (0…1) per update.
+    public func update(_ e: SceneryDistance.Estimate, fallback: Float, rate: Float = 0.35, drift: Float = 0.06) {
         for i in 0..<4 {
-            guard i < e.distances.count, let d = e.distances[i] else { continue }
-            let l = log(current[i]) + (log(d) - log(current[i])) * rate
-            current[i] = exp(l)
+            let target: Float, r: Float
+            if i < e.distances.count, let d = e.distances[i] { target = d; r = rate } else { target = fallback; r = drift }
+            current[i] = exp(log(current[i]) + (log(max(target, 1)) - log(current[i])) * r)
         }
     }
 }

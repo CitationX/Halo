@@ -42,6 +42,25 @@ for cam in SphereRenderer.cameraOrder {
     }
 }
 
+// HALO_AUTODIST=1 measures the scenery distance at each corner from these frames, as the app does.
+if ProcessInfo.processInfo.environment["HALO_AUTODIST"] != nil {
+    var lumas: [CameraPosition: LumaImage] = [:]
+    for cam in SphereRenderer.cameraOrder {
+        let url = URL(fileURLWithPath: a[1]).appendingPathComponent("\(cam.rawValue).png")
+        if let src = CGImageSourceCreateWithURL(url as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+            lumas[cam] = LumaImage(cgImage: img)
+        }
+    }
+    SceneryDistance.debug = ProcessInfo.processInfo.environment["HALO_AUTODIST"] == "debug"
+    let t0 = Date()
+    let e = SceneryDistance.estimate(frames: lumas, profile: settings.profile, eyeHeight: settings.eyeHeight)
+    let ms = Date().timeIntervalSince(t0) * 1000
+    let names = ["front-left", "front-right", "rear-left", "rear-right"]
+    print("scenery distance (\(String(format: "%.0f", ms)) ms): " + zip(names, e.distances).map { "\($0) \($1.map { "\(Int($0)) m" } ?? "unsure")" }.joined(separator: ", "))
+    let d = e.distances.map { $0 ?? settings.groundRadius }
+    settings.sceneryCorners = SIMD4(d[0], d[1], d[2], d[3])
+}
+
 let width = settings.equirectangular ? 2048 : 1600, height = settings.equirectangular ? 1024 : 900
 let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
 td.usage = [.renderTarget, .shaderRead]

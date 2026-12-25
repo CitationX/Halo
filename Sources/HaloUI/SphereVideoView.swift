@@ -10,6 +10,8 @@ struct SphereVideoView {
     let players: [CameraPosition: AVPlayer]
     @Binding var viewState: SphereViewState
     let settings: SurroundSettings
+    /// Measure the scenery distance at each corner from the video and use it (Adjust > Automatic).
+    var autoDistance = false
     /// Single tap on the video (touch devices): show / hide the on-screen controls.
     var onTap: () -> Void = {}
     /// The user started dragging or pinching.
@@ -43,6 +45,7 @@ struct SphereVideoView {
         c.attach(players)
         c.viewState = viewState
         c.settings = settings
+        c.autoDistance = autoDistance
     }
 }
 
@@ -162,9 +165,18 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
     private var textureCache: CVMetalTextureCache?
     private var outputs: [CameraPosition: (item: AVPlayerItem, output: AVPlayerItemVideoOutput)] = [:]
     private var frames: [CameraPosition: CVMetalTexture] = [:]
+    /// The pixel buffers behind `frames`, for measuring the scenery distance.
+    private var buffers: [CameraPosition: CVPixelBuffer] = [:]
 
     var viewState = SphereViewState()
     var settings = SurroundSettings()
+    var autoDistance = false {
+        didSet { if autoDistance != oldValue { smoother.reset(to: settings.groundRadius) } }
+    }
+    private let smoother = SceneryDistanceSmoother(fallback: 14)
+    private var measuring = false
+    private var lastMeasure: CFTimeInterval = 0
+    private var lastMeasured: [CameraPosition: UnsafeMutableRawPointer] = [:]
 
     override init() {
         device = MTLCreateSystemDefaultDevice()!
@@ -180,6 +192,8 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
             entry.item.remove(entry.output)
             outputs[cam] = nil
             frames[cam] = nil
+            buffers[cam] = nil
+            smoother.reset(to: settings.groundRadius)   // new recording: start from the setting
         }
         for (cam, player) in players where SphereRenderer.cameraOrder.contains(cam) {
             guard outputs[cam] == nil, let item = player.currentItem else { continue }
@@ -196,6 +210,7 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
         for entry in outputs.values { entry.item.remove(entry.output) }
         outputs = [:]
         frames = [:]
+        buffers = [:]
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -210,6 +225,11 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
         var textures: [CameraPosition: MTLTexture] = [:]
         for (cam, f) in frames { if let t = CVMetalTextureGetTexture(f) { textures[cam] = t } }
         let size = view.drawableSize
+        var settings = self.settings
+        if autoDistance && !settings.birdsEye {
+            measureIfDue()
+            settings.sceneryCorners = smoother.current
+        }
         renderer.encode(into: encoder, textures: textures, view: viewState, settings: settings,
                         aspect: Float(size.width / max(size.height, 1)))
         encoder.endEncoding()
@@ -237,6 +257,29 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
             if let tex {
                 if frames[cam] == nil { debugLog("sphere: first frame from \(cam.rawValue) \(CVPixelBufferGetWidth(pb))x\(CVPixelBufferGetHeight(pb))") }
                 frames[cam] = tex
+                buffers[cam] = pb
+            }
+        }
+    }
+
+    /// About twice a second, in the background: measure how far the scenery is at each corner.
+    /// Skipped while the frames haven't changed (paused) or a measurement is still running.
+    private func measureIfDue() {
+        let now = CACurrentMediaTime()
+        guard !measuring, now - lastMeasure > 0.4, buffers.count >= 2 else { return }
+        let ids = buffers.mapValues { Unmanaged.passUnretained($0).toOpaque() }
+        guard ids != lastMeasured else { return }
+        measuring = true
+        lastMeasure = now
+        lastMeasured = ids
+        let snapshot = buffers, profile = settings.profile, eye = settings.eyeHeight, fallback = settings.groundRadius
+        let smoother = self.smoother
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let lumas = snapshot.compactMapValues { LumaImage(pixelBuffer: $0) }
+            let e = SceneryDistance.estimate(frames: lumas, profile: profile, eyeHeight: eye)
+            DispatchQueue.main.async {
+                smoother.update(e, fallback: fallback)
+                self?.measuring = false
             }
         }
     }
@@ -257,6 +300,7 @@ struct SphereScreen: View {
     @AppStorage("surround.groundRadius") private var groundRadius: Double = 14
     @AppStorage("surround.seamSharpness") private var seamSharpness: Double = 4
     @AppStorage("surround.eyeHeight") private var eyeHeight: Double = 1.6
+    @AppStorage("surround.autoDistance") private var autoDistance = false
     @State private var importingCalibration = false
     @State private var exportingCalibration = false
     @State private var exportDocument = CalibrationDocument(data: Data())
@@ -284,6 +328,7 @@ struct SphereScreen: View {
 
     var body: some View {
         SphereVideoView(players: player.players, viewState: $viewState, settings: settings,
+                        autoDistance: autoDistance && draft == nil,
                         onTap: { controlsVisible ? hideControls() : showControls() },
                         onInteract: { if !showAdjust { hideControls() } })
             .overlay {
@@ -535,10 +580,18 @@ struct SphereScreen: View {
                 Text(profileFooter)
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("View") {
-                logSlider("Scenery distance", $groundRadius, 5...1000)
+            Section {
+                Toggle("Automatic scenery distance", isOn: $autoDistance)
+                logSlider(autoDistance ? "When unsure" : "Scenery distance", $groundRadius, 5...1000)
                 slider("Viewpoint height", $eyeHeight, 0.8...3.0, "%.1f m")
                 slider("Seam sharpness", $seamSharpness, 1...12, "%.0f")
+            } header: {
+                Text("View")
+            } footer: {
+                Text(autoDistance
+                     ? "Halo measures how far the scenery is at each corner of the vehicle, so distant mountains and nearby cars both line up. Where it can't tell (open sky, night), it uses the distance above."
+                     : "How far away scenery is drawn. Short suits parking lots and city streets; long suits open highways with distant mountains.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Button("Reset to defaults") {
                 groundRadius = 14; seamSharpness = 4; eyeHeight = 1.6

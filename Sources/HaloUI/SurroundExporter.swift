@@ -65,6 +65,7 @@ final class SurroundExporter: RecordingExporter {
         settings.groundRadius = Float(d.object(forKey: "surround.groundRadius") as? Double ?? 14)
         settings.seamSharpness = Float(d.object(forKey: "surround.seamSharpness") as? Double ?? 4)
         settings.eyeHeight = Float(d.object(forKey: "surround.eyeHeight") as? Double ?? 1.6)
+        let autoDistance = d.bool(forKey: "surround.autoDistance")
         var vehicleImage: CGImage?
         var view = SphereViewState()
         var orbit = false
@@ -85,7 +86,8 @@ final class SurroundExporter: RecordingExporter {
             }
         }
 
-        let job = Job(recording: recording, metadata: metadata, settings: settings, view: view, orbit: orbit,
+        let job = Job(recording: recording, metadata: metadata, settings: settings, autoDistance: autoDistance && !settings.birdsEye,
+                      view: view, orbit: orbit,
                       vehicle: vehicleImage, size: outputSize, range: timeRange(),
                       overlay: showOverlay && !settings.equirectangular, isCancelled: { [weak self] in self?.cancelled ?? true })
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName())
@@ -127,6 +129,8 @@ private struct Job: @unchecked Sendable {
     let recording: Recording
     let metadata: RecordingMetadata?
     let settings: SurroundSettings
+    /// Measure the scenery distance from the video as it goes, like the live view.
+    let autoDistance: Bool
     let view: SphereViewState
     let orbit: Bool
     let vehicle: CGImage?
@@ -186,6 +190,7 @@ private struct Job: @unchecked Sendable {
         let totalFrames = max(1, Int((range.upperBound - range.lowerBound) * Double(Self.fps)))
         var frameIndex = 0
         var lastFrames: [CameraPosition: CVPixelBuffer] = [:]
+        let smoother = SceneryDistanceSmoother(fallback: settings.groundRadius)
 
         var segStart = 0.0
         for (i, segment) in recording.segments.enumerated() {
@@ -255,7 +260,17 @@ private struct Job: @unchecked Sendable {
                 pass.colorAttachments[0].loadAction = .clear
                 pass.colorAttachments[0].storeAction = .store
                 guard let cb = queue.makeCommandBuffer(), let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { continue }
-                renderer.encode(into: enc, textures: textures, view: v, settings: settings,
+                var frameSettings = settings
+                if autoDistance {
+                    if frameIndex % 30 == 0 {
+                        let lumas = lastFrames.compactMapValues { LumaImage(pixelBuffer: $0) }
+                        smoother.update(SceneryDistance.estimate(frames: lumas, profile: settings.profile,
+                                                                 eyeHeight: settings.eyeHeight),
+                                        fallback: settings.groundRadius, rate: frameIndex == 0 ? 1 : 0.35)
+                    }
+                    frameSettings.sceneryCorners = smoother.current
+                }
+                renderer.encode(into: enc, textures: textures, view: v, settings: frameSettings,
                                 aspect: Float(size.width / size.height))
                 enc.endEncoding()
                 var outTex: CVMetalTexture?
