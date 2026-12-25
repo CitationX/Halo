@@ -178,8 +178,8 @@ public enum SceneryDistance {
             position = pose.position
             w = Float(image.sourceWidth); h = Float(image.sourceHeight)
             let scale = w / 960
-            focal = profile.focalAt960 * scale
-            cubic = profile.cubic
+            focal = (pose.focalAt960 ?? profile.focalAt960) * scale
+            cubic = pose.cubic ?? profile.cubic
             maxR = w / 2 * 0.97
             center = pose.principalPoint * scale
         }

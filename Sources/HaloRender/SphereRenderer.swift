@@ -17,13 +17,20 @@ public struct VehicleCameraPose: Equatable, Sendable {
     public var position: SIMD3<Float>
     /// Offset of the lens centre from the image centre, in pixels of a 960-px-wide image.
     public var principalPoint: SIMD2<Float>
+    /// This camera's own lens, when it differs from the vehicle's shared one (e.g. the R2's front
+    /// camera is narrower than its side cameras). Focal in pixels of a 960-px-wide image.
+    public var focalAt960: Float?
+    public var cubic: Float?
 
-    public init(yaw: Float, pitch: Float, roll: Float, position: SIMD3<Float>, principalPoint: SIMD2<Float> = .zero) {
+    public init(yaw: Float, pitch: Float, roll: Float, position: SIMD3<Float>, principalPoint: SIMD2<Float> = .zero,
+                focalAt960: Float? = nil, cubic: Float? = nil) {
         self.yaw = yaw
         self.pitch = pitch
         self.roll = roll
         self.position = position
         self.principalPoint = principalPoint
+        self.focalAt960 = focalAt960
+        self.cubic = cubic
     }
 }
 
@@ -68,12 +75,14 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
     }()
 
     /// R2 (Rivian spec): 4,722 mm long, 2,935 mm wheelbase, 1,700 mm tall, ~1,904 mm wide without mirrors.
-    /// Its front and rear cameras look nearly level (R1S: about 36° down). Starting angles from the
-    /// horizon in each camera, then fitted to the ground with lanefit.py and rear_line_angles.py on
-    /// straight stretches of three Oct 3, 2026 freeway clips: lane lines run straight along the vehicle.
+    /// Its front and rear cameras look nearly level (R1S: about 36° down). Angles are a first estimate:
+    /// horizon in each camera, then lanefit.py and rear_line_angles.py on three Oct 3, 2026 freeway clips.
+    /// Not calibrated: the front camera's lens seems to differ from the shared (R1S) lens, which driving
+    /// footage couldn't pin down, so nearby objects still double at the front corners. Needs the
+    /// printed-marker calibration (per-camera lens supported via VehicleCameraPose.focalAt960 / cubic).
     public static let r2: VehicleProfile = {
         var p = r1s
-        p.id = "R2"; p.name = "R2"; p.calibrated = true
+        p.id = "R2"; p.name = "R2"; p.calibrated = false
         p.cameras = [
             .frontCenter: .init(yaw: 0.00, pitch: 8.19, roll: -2.49, position: [0.00, 0.62, 2.30]),
             .rearCenter: .init(yaw: -2.15, pitch: 20.77, roll: 2.97, position: [0.00, 0.93, -2.30]),
@@ -268,7 +277,7 @@ public final class SphereRenderer {
         return SurroundCamParams(
             axisX: SIMD4(x, 0), axisY: SIMD4(y, 0), axisZ: SIMD4(z, 0),
             position: SIMD4(pose.position, 1),
-            lens: SIMD4(profile.focalAt960 * scale, profile.cubic, 100 * .pi / 180, w / 2 * 0.97),
+            lens: SIMD4((pose.focalAt960 ?? profile.focalAt960) * scale, pose.cubic ?? profile.cubic, 100 * .pi / 180, w / 2 * 0.97),
             extra: SIMD4(w, h, enabled, 0),
             center: SIMD4(pose.principalPoint.x * scale, pose.principalPoint.y * scale, 0, 0))
     }
@@ -425,6 +434,8 @@ extension VehicleProfile {
         struct Cam: Decodable {
             var yaw: Float; var pitch: Float; var roll: Float; var position: [Float]
             var principalPoint: [Float]?
+            var focalPixels: Float?   // this camera's own lens, if it differs
+            var cubic: Float?
         }
         struct File: Decodable {
             var focalPixels: Float
@@ -444,7 +455,8 @@ extension VehicleProfile {
             let pp = cam.principalPoint.flatMap { $0.count == 2 ? SIMD2($0[0], $0[1]) * to960 : nil } ?? .zero
             p.cameras[position] = VehicleCameraPose(yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll,
                                                     position: SIMD3(cam.position[0], cam.position[1], cam.position[2]),
-                                                    principalPoint: pp)
+                                                    principalPoint: pp,
+                                                    focalAt960: cam.focalPixels.map { $0 * to960 }, cubic: cam.cubic)
         }
         if let b = file.bodyMin, b.count == 3 { p.bodyMin = SIMD3(b[0], b[1], b[2]) }
         if let b = file.bodyMax, b.count == 3 { p.bodyMax = SIMD3(b[0], b[1], b[2]) }
@@ -457,6 +469,7 @@ extension VehicleProfile {
     public func calibrationJSON(name: String? = nil, method: String = "edited in Halo") throws -> Data {
         struct Cam: Encodable {
             var yaw: Float; var pitch: Float; var roll: Float; var position: [Float]; var principalPoint: [Float]
+            var focalPixels: Float?; var cubic: Float?
         }
         struct File: Encodable {
             var imageWidth: Float = 960
@@ -474,7 +487,8 @@ extension VehicleProfile {
         for (position, pose) in cameras {
             cams[position.rawValue] = Cam(yaw: pose.yaw, pitch: pose.pitch, roll: pose.roll,
                                           position: [pose.position.x, pose.position.y, pose.position.z],
-                                          principalPoint: [pose.principalPoint.x, pose.principalPoint.y])
+                                          principalPoint: [pose.principalPoint.x, pose.principalPoint.y],
+                                          focalPixels: pose.focalAt960, cubic: pose.cubic)
         }
         let file = File(focalPixels: focalAt960, cubic: cubic, cameras: cams,
                         bodyMin: [bodyMin.x, bodyMin.y, bodyMin.z], bodyMax: [bodyMax.x, bodyMax.y, bodyMax.z],

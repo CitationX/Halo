@@ -90,7 +90,9 @@ class LaneFit:
         ax, ay, az = cs.cam_axes(cam, c["yaw"], c["pitch"], c["roll"])
         cx, cy, cz = v @ ax, v @ ay, v @ az
         th = np.arccos(np.clip(cz, -1, 1))
-        r = self.f * th * (1 + self.k * th * th)
+        # A camera may have its own lens (R2's front camera is narrower than its side cameras).
+        f, k = c.get("focalPixels", self.f), c.get("cubic", self.k)
+        r = f * th * (1 + k * th * th)
         n = np.hypot(cx, cy) + 1e-9
         mx = (cs.IMG_W / 2 + r * cx / n).astype(np.float32)
         my = (cs.IMG_H / 2 + r * cy / n).astype(np.float32)
