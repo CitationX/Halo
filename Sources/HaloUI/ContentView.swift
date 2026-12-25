@@ -47,6 +47,10 @@ public struct ContentView: View {
     @AppStorage("player.autoplayNext") private var autoplayNext = false
     /// The next selection came from "play next", so it should start playing.
     @State private var playNextPending = false
+    /// Foldable iPhone partly folded like a book: list on one half, video on the other, split at the crease.
+    @State private var partlyFolded = false
+    @State private var windowWidth: CGFloat = 0
+    private var bookLayout: Bool { partlyFolded && !compact && windowWidth > 0 }
     @ObservedObject private var detections = DetectionStore.shared
     @State private var showSettings = false
     /// Maximized (from the player) also hides the sidebar on iPad and Mac, so the video gets the screen.
@@ -134,7 +138,9 @@ public struct ContentView: View {
                             mode: pickerInSidebar ? $mode : nil)
                 }
             }
-            .navigationSplitViewColumnWidth(min: 270, ideal: 310, max: 420)
+            .navigationSplitViewColumnWidth(min: bookLayout ? windowWidth / 2 : 270,
+                                            ideal: bookLayout ? windowWidth / 2 : 310,
+                                            max: bookLayout ? windowWidth / 2 : 420)
             .navigationTitle(library.drive == nil ? "" : "Recordings")
             #if os(iOS)
             // On iOS, toolbar items must live on a screen inside the navigation.
@@ -159,6 +165,20 @@ public struct ContentView: View {
             }
         }
         .environmentObject(player)
+        .background {
+            GeometryReader { g in
+                Color.clear
+                    .onAppear { windowWidth = g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing }
+                    .onChange(of: g.size.width) { _, w in windowWidth = w + g.safeAreaInsets.leading + g.safeAreaInsets.trailing }
+            }
+            #if os(iOS)
+            HingeMonitor(partlyFolded: $partlyFolded).frame(width: 0, height: 0)
+            #endif
+        }
+        .onChange(of: partlyFolded) { _, folded in
+            guard !compact else { return }
+            withAnimation(.snappy(duration: 0.3)) { columns = folded ? .all : (maximized ? .detailOnly : .automatic) }
+        }
         #if os(macOS)
         .toolbar { mainToolbar }
         #endif
