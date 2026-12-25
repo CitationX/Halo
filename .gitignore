@@ -13,3 +13,5 @@ xcuserdata/
 __pycache__/
 # App Store screenshots (made by Scripts/app-store-screenshots.sh)
 Docs/AppStore/screenshots/
+# Your own drive copies for calibration (never committed)
+/CalibrationDrives/
