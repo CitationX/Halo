@@ -242,6 +242,8 @@ final class SphereCoordinator: NSObject, MTKViewDelegate {
 struct SphereScreen: View {
     /// Top-down view of the ground around the vehicle instead of looking around from inside.
     var birdsEye = false
+    /// Where the recording was made, for the address label above the controls.
+    var location: Coordinate? = nil
     @EnvironmentObject private var player: SyncedPlayer
     @ObservedObject private var store = ProfileStore.shared
     @State private var viewState = SphereViewState()
@@ -290,7 +292,11 @@ struct SphereScreen: View {
             }
             .overlay(alignment: .bottom) {
                 if draft == nil && controlsVisible {
-                    controls.padding(10).transition(.opacity)
+                    VStack(spacing: 6) {
+                        AddressLabel(coordinate: location)
+                        controls
+                    }
+                    .padding(10).transition(.opacity)
                 }
             }
             .onAppear {

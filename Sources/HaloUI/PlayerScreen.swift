@@ -56,7 +56,7 @@ struct PlayerScreen: View {
                 .padding(.vertical, compact ? 6 : 10)
             Group {
                 if displayMode != .layout && canShowSphere {
-                    SphereScreen(birdsEye: displayMode == .birdsEye)
+                    SphereScreen(birdsEye: displayMode == .birdsEye, location: metadata?.location)
                 } else {
                     CarLayoutView(focused: $focused)
                 }
