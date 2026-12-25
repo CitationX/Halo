@@ -600,6 +600,8 @@ struct WelcomeView: View {
     @EnvironmentObject private var library: LibraryStore
 
     var body: some View {
+        // Scrolls on small screens instead of squeezing the text into "…".
+        ScrollView {
         VStack(spacing: 20) {
             HaloMark()
                 .frame(width: 120, height: 120)
@@ -613,17 +615,31 @@ struct WelcomeView: View {
             }
             if let notice = library.notice {
                 // The last drive isn't here (unplugged, or disconnected while open).
+                let noDrive = notice == LibraryStore.noDriveNotice
                 VStack(spacing: 10) {
-                    Label(notice, systemImage: "externaldrive.badge.exclamationmark")
-                        .font(.callout)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button {
-                        library.restoreLastDrive()
-                    } label: {
-                        Label("Try Again", systemImage: "arrow.clockwise")
+                    Label {
+                        VStack(alignment: .leading, spacing: 3) {
+                            if noDrive { Text(LibraryStore.noDriveTitle).font(.headline) }
+                            Text(notice).font(.callout)
+                        }
+                    } icon: {
+                        Image(systemName: "externaldrive.badge.exclamationmark")
                     }
-                    .buttonStyle(.bordered)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    #if os(macOS)
+                    let showRetry = !noDrive   // the Mac opens the drive by itself when it's plugged in
+                    #else
+                    let showRetry = true
+                    #endif
+                    if showRetry {
+                        Button {
+                            library.restoreLastDrive()
+                        } label: {
+                            Label("Try Again", systemImage: "arrow.clockwise")
+                        }
+                        .buttonStyle(.bordered)
+                    }
                 }
                 .padding(14)
                 .frame(maxWidth: 420)
@@ -656,15 +672,20 @@ struct WelcomeView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)   // wrap, never "…"
                 .frame(maxWidth: 380)
             Spacer().frame(height: 10)
             Text(HaloText.disclaimer)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(.center)
     }
 }
 

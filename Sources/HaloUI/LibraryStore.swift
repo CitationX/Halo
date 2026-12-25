@@ -2,6 +2,8 @@ import Foundation
 import HaloCore
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 
 /// Holds the open drive, its recordings and their metadata.
@@ -64,11 +66,24 @@ public final class LibraryStore: ObservableObject {
         }
     }
 
-    static let noDriveNotice = "No drive detected. Plug in your drive, then tap Try Again."
+    /// Shown in bold above `noDriveNotice` on the welcome screen.
+    public static let noDriveTitle = "Your Rivian drive isn't connected"
+    public static var noDriveNotice: String {
+        #if os(macOS)
+        return "Plug in the SSD from your Rivian's center console. Halo opens it automatically."
+        #else
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        return "Plug the SSD from your Rivian's center console into this \(device), then tap Try Again."
+        #endif
+    }
 
     private func driveWentAway() {
         close()
+        #if os(macOS)
+        notice = "Drive disconnected. Plug it back in and Halo opens it again."
+        #else
         notice = "Drive disconnected. Plug it back in, then tap Try Again."
+        #endif
     }
 
     /// Try the last drive again (Try Again button, launch, coming back to the app).
