@@ -57,6 +57,15 @@ public struct ContentView: View {
     #endif
 
     public init() {
+        // Once: anyone still on the old 8 m or 14 m ground default moves to the new 100 m one,
+        // which stops distant mountains doubling (a value they chose themselves is kept).
+        let d = UserDefaults.standard
+        if !d.bool(forKey: "surround.migrated100") {
+            if let g = d.object(forKey: "surround.groundRadius") as? Double, g == 14 || g == 8 {
+                d.removeObject(forKey: "surround.groundRadius")
+            }
+            d.set(true, forKey: "surround.migrated100")
+        }
         // Keep the preview cache in check (cheap; only removes old thumbnails above 500 MB).
         DispatchQueue.global(qos: .background).async { CacheManager.trim() }
     }

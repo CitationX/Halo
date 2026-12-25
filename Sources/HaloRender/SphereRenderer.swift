@@ -110,7 +110,9 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
 public struct SurroundSettings: Equatable, Sendable {
     public var profile: VehicleProfile = .r1s
     /// Metres: inside this distance the world is treated as flat ground; beyond it as a distant wall.
-    public var groundRadius: Float = 14   // road markings up to 14 m stay on the ground, so they line up across seams
+    /// Ground out to this distance, then a "wall" for scenery. Far enough that distant mountains line up
+    /// across cameras (at 14 m they doubled); lane markings out to here stay on the ground.
+    public var groundRadius: Float = 100
     /// Blending between cameras: low = soft blend, high = sharp seams.
     public var seamSharpness: Float = 4
     /// Height of the virtual viewpoint, metres.

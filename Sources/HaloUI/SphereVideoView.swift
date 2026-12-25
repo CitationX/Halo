@@ -254,7 +254,7 @@ struct SphereScreen: View {
     @State private var viewState = SphereViewState()
     @State private var showAdjust = false
 
-    @AppStorage("surround.groundRadius") private var groundRadius: Double = 14
+    @AppStorage("surround.groundRadius") private var groundRadius: Double = 100
     @AppStorage("surround.seamSharpness") private var seamSharpness: Double = 4
     @AppStorage("surround.eyeHeight") private var eyeHeight: Double = 1.6
     @State private var importingCalibration = false
@@ -536,12 +536,12 @@ struct SphereScreen: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("View") {
-                slider("Ground distance", $groundRadius, 3...25, "%.0f m")
+                logSlider("Scenery distance", $groundRadius, 5...1000)
                 slider("Viewpoint height", $eyeHeight, 0.8...3.0, "%.1f m")
                 slider("Seam sharpness", $seamSharpness, 1...12, "%.0f")
             }
             Button("Reset to defaults") {
-                groundRadius = 14; seamSharpness = 4; eyeHeight = 1.6
+                groundRadius = 100; seamSharpness = 4; eyeHeight = 1.6
             }
         }
         .formStyle(.grouped)
@@ -595,6 +595,21 @@ struct SphereScreen: View {
                 draft = nil
                 draftOwner = nil
             })
+    }
+
+    /// Distance slider on a log scale: fine steps near the truck, still reaching far scenery.
+    private func logSlider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
+        let logValue = Binding<Double>(
+            get: { log(min(max(value.wrappedValue, range.lowerBound), range.upperBound)) },
+            set: { value.wrappedValue = (exp($0) / (exp($0) < 30 ? 1 : 5)).rounded() * (exp($0) < 30 ? 1 : 5) })
+        return LabeledContent {
+            HStack {
+                Slider(value: logValue, in: log(range.lowerBound)...log(range.upperBound))
+                Text(value.wrappedValue >= 1000 ? "1 km" : String(format: "%.0f m", value.wrappedValue))
+                    .monospacedDigit()
+                    .frame(width: 54, alignment: .trailing)
+            }
+        } label: { Text(title) }
     }
 
     private func slider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ fmt: String) -> some View {
