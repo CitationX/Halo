@@ -202,12 +202,10 @@ final class TrimPreview: ObservableObject {
                 segDuration = max(segDuration, r.duration)
                 if cam == camera { mine = (t, r) }
             }
-            print("TRIMDBG segment \(segment.timestampKey) files \(segment.files.count) dur \(segDuration.seconds) mine \(mine != nil)")
             guard segDuration > .zero else { continue }
             var inserted = CMTime.zero
             if let (t, r) = mine {
-                do { try track.insertTimeRange(r, of: t, at: cursor); inserted = r.duration }
-                catch { print("TRIMDBG insert \(error)") }
+                if (try? track.insertTimeRange(r, of: t, at: cursor)) != nil { inserted = r.duration }
                 if inserted > .zero, let tf = try? await t.load(.preferredTransform) { track.preferredTransform = tf }
             }
             if inserted < segDuration {
@@ -216,7 +214,6 @@ final class TrimPreview: ObservableObject {
             cursor = cursor + segDuration
         }
         composition = comp
-        print("TRIMDBG composition \(comp.duration.seconds)")
         let item = AVPlayerItem(asset: comp)
         self.item = item
         player.replaceCurrentItem(with: item)
@@ -225,7 +222,6 @@ final class TrimPreview: ObservableObject {
             if item.status == .failed { break }
             try? await Task.sleep(for: .milliseconds(30))
         }
-        print("TRIMDBG status \(item.status.rawValue) \(String(describing: item.error))")
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] t in
             MainActor.assumeIsolated {
                 guard let self, self.isPlaying else { return }
@@ -246,10 +242,8 @@ final class TrimPreview: ObservableObject {
         var out: [CGImage] = []
         for i in 0..<count {
             let t = (Double(i) + 0.5) / Double(count) * total
-            do { let (img, _) = try await gen.image(at: CMTime(seconds: t, preferredTimescale: 600)); out.append(img) }
-            catch { print("TRIMDBG frame \(t) \(error)") }
+            if let (img, _) = try? await gen.image(at: CMTime(seconds: t, preferredTimescale: 600)) { out.append(img) }
         }
-        print("TRIMDBG frames \(out.count)")
         return out
     }
 
