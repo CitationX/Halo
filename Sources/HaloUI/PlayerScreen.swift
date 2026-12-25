@@ -59,6 +59,12 @@ struct PlayerScreen: View {
                     SphereScreen(birdsEye: displayMode == .birdsEye, location: metadata?.location)
                 } else {
                     CarLayoutView(focused: $focused)
+                        // Same address pill as the 360° and Top views, at the bottom centre.
+                        .overlay(alignment: .bottom) {
+                            AddressLabel(coordinate: metadata?.location)
+                                .padding(.bottom, 8)
+                                .allowsHitTesting(false)
+                        }
                 }
             }
             .padding(.horizontal, compact ? 4 : 10)
