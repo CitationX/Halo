@@ -31,7 +31,7 @@ PROFILES = {
     # R1S: 5,100 mm long, 3,076 mm wheelbase, ~2,078 mm wide without mirrors.
     "R1S": {
         "frontCenter": [0.0, 0.68, 2.50],
-        "rearCenter": [0.0, 1.00, -2.52],
+        "rearCenter": [0.0, 0.80, -2.39],   # solved by refine_rear.py
         "sideLeft": [-1.10, 1.12, 0.95],
         "sideRight": [1.10, 1.12, 0.95],
         "bodyMin": [-1.02, 0.0, -2.50],
