@@ -47,11 +47,12 @@ FREE = {
     "sideLeft": ("yaw", "pitch", "roll", "h"),
     "sideRight": ("yaw", "pitch", "roll", "h"),
 }
-SCALE = {"yaw": 1.0, "pitch": 1.0, "roll": 1.0, "h": 0.05}   # optimise in ~degree-sized units
+SCALE = {"yaw": 1.0, "pitch": 1.0, "roll": 1.0, "h": 0.05, "x": 0.05}   # optimise in ~degree-sized units
+POS_INDEX = {"x": 0, "h": 1}   # entries of "position" that can be fitted: sideways offset, height
 
 
 def pack(cams):
-    return np.array([(cams[c]["position"][1] if k == "h" else cams[c][k]) / SCALE[k]
+    return np.array([(cams[c]["position"][POS_INDEX[k]] if k in POS_INDEX else cams[c][k]) / SCALE[k]
                      for c in cs.CAMS for k in FREE[c]])
 
 
@@ -61,8 +62,8 @@ def unpack(theta, base_cams):
     for c in cs.CAMS:
         for k in FREE[c]:
             v = float(theta[i] * SCALE[k])
-            if k == "h":
-                cams[c]["position"][1] = v
+            if k in POS_INDEX:
+                cams[c]["position"][POS_INDEX[k]] = v
             else:
                 cams[c][k] = v
             i += 1

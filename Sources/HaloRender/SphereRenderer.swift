@@ -48,7 +48,8 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
             // Fitted to the ground with lanefit.py on straight stretches of two Dec 24, 2026 highway
             // drives: lane lines run straight along the truck and line up across all four cameras.
             .frontCenter: .init(yaw: 0.000, pitch: 35.91, roll: 2.28, position: [0.00, 0.59, 2.50]),
-            .rearCenter: .init(yaw: 8.51, pitch: 33.57, roll: 0.19, position: [0.00, 0.79, -2.39]),
+            // Rear tilt and angle from rear_line_angles.py: lane lines behind the truck run straight back.
+            .rearCenter: .init(yaw: -0.49, pitch: 37.57, roll: 0.19, position: [0.00, 0.79, -2.39]),
             .sideLeft: .init(yaw: -7.22, pitch: 40.60, roll: -8.05, position: [-1.10, 1.29, 0.95]),
             .sideRight: .init(yaw: 13.76, pitch: 45.21, roll: 8.54, position: [1.10, 1.15, 0.95]),
         ],
