@@ -212,15 +212,15 @@ struct ExportSheet: View {
         return o
     }
 
-    /// The camera the trim preview shows: the one being exported, else Front (or the first there is).
-    private var previewCamera: CameraPosition {
-        CameraPosition(rawValue: layoutChoice).flatMap { recording.cameras.contains($0) ? $0 : nil }
-            ?? (recording.cameras.contains(.frontCenter) ? .frontCenter : recording.cameras.first ?? .frontCenter)
+    /// The cameras the trim preview shows: the one being exported, or all of them.
+    private var previewCameras: [CameraPosition] {
+        if let cam = CameraPosition(rawValue: layoutChoice), recording.cameras.contains(cam) { return [cam] }
+        return recording.cameras
     }
 
     /// Start and end of a trimmed export: drag the ends of the strip and watch the frame.
     @ViewBuilder private var trimControls: some View {
-        TrimEditor(recording: recording, camera: previewCamera, total: total, start: $trimStart, end: $trimEnd)
+        TrimEditor(recording: recording, cameras: previewCameras, total: total, start: $trimStart, end: $trimEnd)
             .padding(.vertical, 4)
         HStack {
             Button("Start at Playhead") { trimStart = min(max(0, playhead), trimEnd - 1) }

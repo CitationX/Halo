@@ -6,8 +6,9 @@ import SwiftUI
 /// Dragging either end shows that exact frame; play runs just the selected part, then stops.
 struct TrimEditor: View {
     let recording: Recording
-    /// The camera the preview shows (the export's camera, or Front for all cameras / 360°).
-    let camera: CameraPosition
+    /// The cameras the preview shows: the one being exported, or all of them (2 × 2) for all-camera
+    /// and 360° exports. The first is used for the filmstrip.
+    let cameras: [CameraPosition]
     let total: Double
     @Binding var start: Double
     @Binding var end: Double
@@ -24,18 +25,33 @@ struct TrimEditor: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            ZStack(alignment: .bottomLeading) {
-                PlayerLayerView(player: preview.player)
-                    .aspectRatio(5.0 / 4.0, contentMode: .fit)
+            ZStack(alignment: .topTrailing) {
+                if cameras.count > 1 {
+                    Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+                        ForEach(Array(stride(from: 0, to: cameras.count, by: 2)), id: \.self) { i in
+                            GridRow {
+                                tile(cameras[i])
+                                if i + 1 < cameras.count { tile(cameras[i + 1]) } else { Color.black.aspectRatio(5.0 / 4.0, contentMode: .fit) }
+                            }
+                        }
+                    }
+                    .background(Color.black)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                Text(dragging == .end ? "End" : dragging == .start ? "Start" : camera.displayName)
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(.black.opacity(0.55), in: Capsule())
-                    .foregroundStyle(.white)
-                    .padding(6)
+                    .frame(maxHeight: 320)
+                } else if let cam = cameras.first {
+                    tile(cam)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .frame(maxHeight: 260)
+                }
+                if let dragging {
+                    Text(dragging == .end ? "End" : "Start")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.haloAmber, in: Capsule())
+                        .foregroundStyle(.black)
+                        .padding(6)
+                }
             }
-            .frame(maxHeight: 260)
             .frame(maxWidth: .infinity)
 
             strip
@@ -57,8 +73,8 @@ struct TrimEditor: View {
                 Spacer()
             }
         }
-        .task(id: camera) {
-            await preview.load(recording, camera: camera)
+        .task(id: cameras) {
+            await preview.load(recording, cameras: cameras)
             preview.show(start)
             frames = await preview.frames(count: Self.frameCount, total: total)
         }
@@ -165,76 +181,105 @@ struct TrimEditor: View {
         }
     }
 
+    private func tile(_ cam: CameraPosition) -> some View {
+        PlayerLayerView(player: preview.players[cam])
+            .aspectRatio(5.0 / 4.0, contentMode: .fit)
+            .overlay(alignment: .bottomLeading) {
+                Text(cam.displayName)
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(.black.opacity(0.55), in: Capsule())
+                    .foregroundStyle(.white)
+                    .padding(4)
+            }
+    }
+
     private func clock(_ t: Double) -> String { Format.clock(recording.floatingStart.addingTimeInterval(t)) }
 }
 
-/// A single-camera player for the trim preview, with smooth frame-accurate scrubbing.
+/// Players for the trim preview, one per camera, kept in step for scrubbing and playback.
 @MainActor
 final class TrimPreview: ObservableObject {
-    let player = AVPlayer()
+    @Published private(set) var players: [CameraPosition: AVPlayer] = [:]
     @Published var isPlaying = false
     @Published var time = 0.0
-    private var item: AVPlayerItem?
-    private var composition: AVComposition?
-    /// The composition only points at its source files: keep them alive while it's in use.
+    /// The first camera's composition, for the filmstrip.
+    private var stripComposition: AVComposition?
+    /// The compositions only point at their source files: keep them alive while in use.
     private var sourceAssets: [AVURLAsset] = []
-    private var observer: Any?
+    private var observer: (player: AVPlayer, token: Any)?
     private var stopAt = 0.0
-    // Scrubbing: only one seek at a time; the newest request waits its turn.
-    private var seeking = false
+    // Scrubbing: one round of seeks at a time; the newest request waits its turn.
+    private var seeksInFlight = 0
     private var pendingSeek: Double?
 
-    func load(_ recording: Recording, camera: CameraPosition) async {
+    func load(_ recording: Recording, cameras: [CameraPosition]) async {
         stop()
         sourceAssets = []
-        let comp = AVMutableComposition()
-        guard let track = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return }
+        var comps: [CameraPosition: (AVMutableComposition, AVMutableCompositionTrack)] = [:]
+        for cam in cameras {
+            let comp = AVMutableComposition()
+            if let track = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                comps[cam] = (comp, track)
+            }
+        }
+        // Segments end to end; a camera missing from a segment gets a gap, so all cameras stay aligned.
         var cursor = CMTime.zero
         for segment in recording.segments {
-            // Keep every camera's timing: a segment lasts as long as its longest file.
+            var tracks: [CameraPosition: (AVAssetTrack, CMTimeRange)] = [:]
             var segDuration = CMTime.zero
-            var mine: (AVAssetTrack, CMTimeRange)?
             for (cam, url) in segment.files {
                 let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
                 sourceAssets.append(asset)
                 guard let t = try? await asset.loadTracks(withMediaType: .video).first,
                       let r = try? await t.load(.timeRange) else { continue }
                 segDuration = max(segDuration, r.duration)
-                if cam == camera { mine = (t, r) }
+                tracks[cam] = (t, r)
             }
             guard segDuration > .zero else { continue }
-            var inserted = CMTime.zero
-            if let (t, r) = mine {
-                if (try? track.insertTimeRange(r, of: t, at: cursor)) != nil { inserted = r.duration }
-                if inserted > .zero, let tf = try? await t.load(.preferredTransform) { track.preferredTransform = tf }
-            }
-            if inserted < segDuration {
-                track.insertEmptyTimeRange(CMTimeRange(start: cursor + inserted, duration: segDuration - inserted))
+            for (cam, (_, track)) in comps {
+                var inserted = CMTime.zero
+                if let (t, r) = tracks[cam] {
+                    if (try? track.insertTimeRange(r, of: t, at: cursor)) != nil { inserted = r.duration }
+                    if inserted > .zero, let tf = try? await t.load(.preferredTransform) { track.preferredTransform = tf }
+                }
+                if inserted < segDuration {
+                    track.insertEmptyTimeRange(CMTimeRange(start: cursor + inserted, duration: segDuration - inserted))
+                }
             }
             cursor = cursor + segDuration
         }
-        composition = comp
-        let item = AVPlayerItem(asset: comp)
-        self.item = item
-        player.replaceCurrentItem(with: item)
-        // A seek before the item is ready shows nothing: wait for it (a few seconds at most).
-        for _ in 0..<100 where item.status != .readyToPlay {
-            if item.status == .failed { break }
+        var made: [CameraPosition: AVPlayer] = [:]
+        for cam in cameras {
+            guard let (comp, _) = comps[cam] else { continue }
+            let p = AVPlayer(playerItem: AVPlayerItem(asset: comp))
+            p.automaticallyWaitsToMinimizeStalling = false
+            p.isMuted = true
+            made[cam] = p
+        }
+        stripComposition = cameras.first.flatMap { comps[$0]?.0 }
+        players = made
+        // A seek before an item is ready shows nothing: wait for them (a few seconds at most).
+        for _ in 0..<100 where made.values.contains(where: { $0.currentItem?.status != .readyToPlay }) {
+            if made.values.contains(where: { $0.currentItem?.status == .failed }) { break }
             try? await Task.sleep(for: .milliseconds(30))
         }
-        observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] t in
-            MainActor.assumeIsolated {
-                guard let self, self.isPlaying else { return }
-                self.time = t.seconds
-                if t.seconds >= self.stopAt { self.pause(); self.show(self.stopAt) }
+        if let lead = cameras.first.flatMap({ made[$0] }) {
+            let token = lead.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] t in
+                MainActor.assumeIsolated {
+                    guard let self, self.isPlaying else { return }
+                    self.time = t.seconds
+                    if t.seconds >= self.stopAt { self.pause(); self.show(self.stopAt) }
+                }
             }
+            observer = (lead, token)
         }
     }
 
-    /// Frames spread across the clip, for the filmstrip.
+    /// Frames spread across the clip (first camera), for the filmstrip.
     func frames(count: Int, total: Double) async -> [CGImage] {
-        guard let composition else { return [] }
-        let gen = AVAssetImageGenerator(asset: composition)
+        guard let stripComposition else { return [] }
+        let gen = AVAssetImageGenerator(asset: stripComposition)
         gen.appliesPreferredTrackTransform = true
         gen.maximumSize = CGSize(width: 160, height: 128)
         gen.requestedTimeToleranceBefore = CMTime(seconds: 1, preferredTimescale: 600)
@@ -247,15 +292,20 @@ final class TrimPreview: ObservableObject {
         return out
     }
 
-    /// Exact frame, for a handle being dragged. Coalesces seeks so the picture keeps up with the finger.
+    /// Exact frame on every camera, for a handle being dragged. Coalesces seeks so the pictures keep up.
     func scrub(to seconds: Double) {
-        if seeking { pendingSeek = seconds; return }
-        seeking = true
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                self.seeking = false
-                if let next = self.pendingSeek { self.pendingSeek = nil; self.scrub(to: next) }
+        if seeksInFlight > 0 { pendingSeek = seconds; return }
+        let all = Array(players.values)
+        guard !all.isEmpty else { return }
+        seeksInFlight = all.count
+        let t = CMTime(seconds: seconds, preferredTimescale: 600)
+        for p in all {
+            p.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.seeksInFlight -= 1
+                    if self.seeksInFlight == 0, let next = self.pendingSeek { self.pendingSeek = nil; self.scrub(to: next) }
+                }
             }
         }
     }
@@ -268,20 +318,31 @@ final class TrimPreview: ObservableObject {
         // Resume where it paused if that's inside the selection; otherwise from the start.
         let from = (time > start + 0.05 && time < end - 0.1) ? time : start
         time = from
-        player.seek(to: CMTime(seconds: from, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-            Task { @MainActor in self?.player.play() }
-        }
         isPlaying = true
+        let t = CMTime(seconds: from, preferredTimescale: 600)
+        let all = Array(players.values)
+        var left = all.count
+        for p in all {
+            p.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                Task { @MainActor in
+                    left -= 1
+                    guard left == 0, let self, self.isPlaying else { return }
+                    // Start every camera at the same instant so they stay in step.
+                    let at = CMClockGetTime(CMClockGetHostTimeClock()) + CMTime(value: 1, timescale: 20)
+                    for p in all { p.setRate(1, time: t, atHostTime: at) }
+                }
+            }
+        }
     }
 
     func pause() {
-        player.pause()
+        for p in players.values { p.pause() }
         isPlaying = false
     }
 
     func stop() {
         pause()
-        if let observer { player.removeTimeObserver(observer) }
+        if let observer { observer.player.removeTimeObserver(observer.token) }
         observer = nil
     }
 }
