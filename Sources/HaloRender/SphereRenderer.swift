@@ -46,10 +46,11 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
         focalAt960: 321.953, cubic: 0.012814,
         cameras: [
             .frontCenter: .init(yaw: 0.000, pitch: 38.921, roll: 0.000, position: [0.00, 0.68, 2.50]),
-            // Rear and left cameras re-solved on Dec 24, 2026 highway footage (refine_rear.py, then
-            // refine_side.py), positions included, with the 14 m ground distance.
-            .rearCenter: .init(yaw: 11.564, pitch: 33.884, roll: -1.693, position: [0.00, 0.774, -2.369]),
-            .sideLeft: .init(yaw: -6.973, pitch: 45.549, roll: -6.590, position: [-1.10, 1.338, 0.779]),
+            // Rear camera re-solved on Dec 24, 2026 highway footage, position included (refine_rear.py).
+            .rearCenter: .init(yaw: 11.358, pitch: 33.871, roll: -3.009, position: [0.00, 0.80, -2.39]),
+            // Left camera "stretched" so lane lines meet the rear and front cameras' at both left
+            // corners (seam_offset.py: 16 cm -> 2 cm behind, 16 cm -> 0 cm in front).
+            .sideLeft: .init(yaw: -4.631, pitch: 38.310, roll: -6.983, position: [-1.10, 1.36, 0.95]),
             .sideRight: .init(yaw: 16.484, pitch: 45.275, roll: 8.966, position: [1.10, 1.12, 0.95]),
         ],
         bodyMin: [-1.02, 0, -2.50], bodyMax: [1.02, 1.90, 2.45])
