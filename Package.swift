@@ -33,6 +33,8 @@ let package = Package(
         .executableTarget(name: "ggdetect", dependencies: ["HaloCore", "HaloUI"]),
         // Blurs people, faces and readable text in a video, for the shipped sample clips.
         .executableTarget(name: "ggprivacy"),
+        // Marker calibration from the command line: print the kit, test on synthetic frames, solve a clip.
+        .executableTarget(name: "ggmarker", dependencies: ["HaloCore", "HaloRender", "HaloUI"]),
         .testTarget(name: "HaloCoreTests", dependencies: ["HaloCore", "HaloRender"]),
     ],
     swiftLanguageModes: [.v5]
