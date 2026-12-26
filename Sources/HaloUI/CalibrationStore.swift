@@ -157,9 +157,15 @@ final class ProfileStore: ObservableObject {
     }
 }
 
+public extension UTType {
+    /// A Halo calibration (.halocal): plain JSON, the same as the built-in profiles and calibration.json.
+    static let haloCalibration = UTType(exportedAs: "com.onbitapps.halo.calibration", conformingTo: .json)
+}
+
 /// Lets a calibration be saved with the system "Export" panel.
 struct CalibrationDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
+    static var readableContentTypes: [UTType] { [.haloCalibration, .json] }
+    static var writableContentTypes: [UTType] { [.haloCalibration] }
     var data: Data
     init(data: Data) { self.data = data }
     init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }

@@ -1,0 +1,80 @@
+{
+  "bodyMax" : [
+    1.0035,
+    1.964,
+    2.55
+  ],
+  "bodyMin" : [
+    -1.0035,
+    0,
+    -2.55
+  ],
+  "calibrated" : true,
+  "cameras" : {
+    "frontCenter" : {
+      "pitch" : 35.91,
+      "position" : [
+        0,
+        0.59,
+        2.5
+      ],
+      "principalPoint" : [
+        0,
+        0
+      ],
+      "roll" : 1.28,
+      "yaw" : 0
+    },
+    "rearCenter" : {
+      "pitch" : 37.57,
+      "position" : [
+        0,
+        0.79,
+        -2.39
+      ],
+      "principalPoint" : [
+        0,
+        0
+      ],
+      "roll" : 0.19,
+      "yaw" : -0.49
+    },
+    "sideLeft" : {
+      "pitch" : 40.6,
+      "position" : [
+        -1.1,
+        1.29,
+        0.95
+      ],
+      "principalPoint" : [
+        0,
+        0
+      ],
+      "roll" : -8.05,
+      "yaw" : -7.22
+    },
+    "sideRight" : {
+      "pitch" : 45.21,
+      "position" : [
+        1.1,
+        1.15,
+        0.95
+      ],
+      "principalPoint" : [
+        0,
+        0
+      ],
+      "roll" : 8.54,
+      "yaw" : 13.76
+    }
+  },
+  "cubic" : 0.012814,
+  "focalPixels" : 321.953,
+  "format" : "halo-calibration",
+  "formatVersion" : 1,
+  "imageHeight" : 768,
+  "imageWidth" : 960,
+  "method" : "footage and lane lines (Dec 24, 2026 drives)",
+  "name" : "R1S (built-in)",
+  "profile" : "R1S"
+}

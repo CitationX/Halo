@@ -53,6 +53,8 @@ public struct ContentView: View {
     private var bookLayout: Bool { partlyFolded && !compact && windowWidth > 0 }
     @ObservedObject private var detections = DetectionStore.shared
     @State private var showSettings = false
+    /// Result of opening a .halocal from Finder, Files, AirDrop or Messages.
+    @State private var openedCalibration: String?
     /// Maximized (from the player) also hides the sidebar on iPad and Mac, so the video gets the screen.
     @AppStorage("player.maximized") private var maximized = false
     @State private var columns: NavigationSplitViewVisibility = .automatic
@@ -190,6 +192,16 @@ public struct ContentView: View {
         .navigationTitle(library.drive?.displayName ?? "Halo")
         #endif
         .tint(.haloAccent)
+        // A .halocal (or calibration .json) opened from outside Halo: add it as a profile and use it.
+        .onOpenURL { url in
+            guard ["halocal", "json"].contains(url.pathExtension.lowercased()) else { return }
+            openedCalibration = ProfileStore.shared.importFile(url)
+        }
+        .alert("Calibration", isPresented: Binding(get: { openedCalibration != nil }, set: { if !$0 { openedCalibration = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text((openedCalibration ?? "") + " Switch to the 360° view to see it; Adjust lists your profiles.")
+        }
         .fileImporter(isPresented: $library.isPickingDrive, allowedContentTypes: [.folder]) { result in
             library.handlePicked(result)
         }

@@ -52,7 +52,8 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
     public var bodyMin: SIMD3<Float>
     public var bodyMax: SIMD3<Float>
 
-    public static let r1s = VehicleProfile(
+    /// Fallbacks, only if a bundled Profiles/<id>.halocal is missing. The bundled files are what ships.
+    static let r1sFallback = VehicleProfile(
         id: "R1S", name: "R1S", calibrated: true,
         focalAt960: 321.953, cubic: 0.012814,
         cameras: [
@@ -68,8 +69,8 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
         bodyMin: [-1.0035, 0, -2.55], bodyMax: [1.0035, 1.964, 2.55])
 
     /// R1T: 5,514 mm long (R1S: 5,100). Same front end and mirrors, so the R1S angles are a good start.
-    public static let r1t: VehicleProfile = {
-        var p = r1s
+    static let r1tFallback: VehicleProfile = {
+        var p = r1sFallback
         p.id = "R1T"; p.name = "R1T"; p.calibrated = false
         p.cameras[.frontCenter]!.position = [0, 0.68, 2.70]
         p.cameras[.rearCenter]!.position = [0, 0.95, -2.73]
@@ -86,8 +87,8 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
     /// Not calibrated: the front camera's lens seems to differ from the shared (R1S) lens, which driving
     /// footage couldn't pin down, so nearby objects still double at the front corners. Needs the
     /// printed-marker calibration (per-camera lens supported via VehicleCameraPose.focalAt960 / cubic).
-    public static let r2: VehicleProfile = {
-        var p = r1s
+    static let r2Fallback: VehicleProfile = {
+        var p = r1sFallback
         p.id = "R2"; p.name = "R2"; p.calibrated = false
         p.cameras = [
             .frontCenter: .init(yaw: 0.00, pitch: 8.19, roll: -2.49, position: [0.00, 0.62, 2.30]),
@@ -99,6 +100,23 @@ public struct VehicleProfile: Identifiable, Equatable, Sendable {
         p.bodyMin = [-0.952, 0, -2.361]; p.bodyMax = [0.952, 1.700, 2.361]
         return p
     }()
+
+    // Built-in profiles: plain JSON files bundled with the app (Sources/HaloRender/Profiles/*.halocal),
+    // the same format users export and share, so a default is updated by replacing its file.
+    public static let r1s = bundled("R1S") ?? r1sFallback
+    public static let r1t = bundled("R1T") ?? r1tFallback
+    public static let r2 = bundled("R2") ?? r2Fallback
+
+    /// The code-defined profiles (for regenerating the bundled files).
+    public static let fallbacks: [VehicleProfile] = [r1sFallback, r1tFallback, r2Fallback]
+
+    static func bundled(_ id: String) -> VehicleProfile? {
+        guard let url = Bundle.module.url(forResource: id, withExtension: "halocal", subdirectory: "Profiles"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        let base = VehicleProfile(id: id, name: id, calibrated: false, focalAt960: 321.953, cubic: 0.012814,
+                                  cameras: [:], bodyMin: .zero, bodyMax: .zero)
+        return try? base.applying(calibrationJSON: data)
+    }
 
     public static let all: [VehicleProfile] = [r1s, r1t, r2]
     public static func named(_ id: String) -> VehicleProfile { all.first { $0.id == id } ?? r1s }
@@ -458,8 +476,13 @@ extension VehicleProfile {
             var imageWidth: Float?
             var bodyMin: [Float]?
             var bodyMax: [Float]?
+            var calibrated: Bool?       // false for an estimate (e.g. a model not yet calibrated)
+            var formatVersion: Int?
         }
         let file = try JSONDecoder().decode(File.self, from: data)
+        if let v = file.formatVersion, v > VehicleProfile.formatVersion {
+            throw NSError(domain: "Halo", code: 1, userInfo: [NSLocalizedDescriptionKey: "This calibration was made by a newer version of Halo. Update Halo to open it."])
+        }
         let to960 = 960 / (file.imageWidth ?? 960)
         var p = self
         p.focalAt960 = file.focalPixels * to960
@@ -477,9 +500,13 @@ extension VehicleProfile {
         }
         if let b = file.bodyMin, b.count == 3 { p.bodyMin = SIMD3(b[0], b[1], b[2]) }
         if let b = file.bodyMax, b.count == 3 { p.bodyMax = SIMD3(b[0], b[1], b[2]) }
-        p.calibrated = true
+        p.calibrated = file.calibrated ?? true
         return p
     }
+
+    /// Version of the .halocal / calibration.json format this Halo writes. Older files (no version) read
+    /// fine; a newer major version is refused with a message.
+    public static let formatVersion = 1
 
     /// Writes this profile in the same calibration.json format the marker kit produces,
     /// so it can be exported, shared and loaded again with `applying(calibrationJSON:)`.
@@ -490,6 +517,8 @@ extension VehicleProfile {
             var stretch: [Float]?; var skew: Float?
         }
         struct File: Encodable {
+            var format = "halo-calibration"
+            var formatVersion = VehicleProfile.formatVersion
             var imageWidth: Float = 960
             var imageHeight: Float = 768
             var focalPixels: Float
@@ -500,6 +529,7 @@ extension VehicleProfile {
             var profile: String
             var name: String?
             var method: String
+            var calibrated: Bool
         }
         var cams: [String: Cam] = [:]
         for (position, pose) in cameras {
@@ -512,7 +542,7 @@ extension VehicleProfile {
         }
         let file = File(focalPixels: focalAt960, cubic: cubic, cameras: cams,
                         bodyMin: [bodyMin.x, bodyMin.y, bodyMin.z], bodyMax: [bodyMax.x, bodyMax.y, bodyMax.z],
-                        profile: id, name: name, method: method)
+                        profile: id, name: name, method: method, calibrated: calibrated)
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try enc.encode(file)

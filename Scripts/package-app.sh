@@ -56,6 +56,20 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
   <key>NSHumanReadableCopyright</key>
   <string>Halo is an independent app and is not affiliated with or endorsed by Rivian.</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>UTExportedTypeDeclarations</key>
+  <array><dict>
+    <key>UTTypeIdentifier</key><string>com.onbitapps.halo.calibration</string>
+    <key>UTTypeDescription</key><string>Halo Calibration</string>
+    <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+    <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>halocal</string></array></dict>
+  </dict></array>
+  <key>CFBundleDocumentTypes</key>
+  <array><dict>
+    <key>CFBundleTypeName</key><string>Halo Calibration</string>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+    <key>LSHandlerRank</key><string>Owner</string>
+    <key>LSItemContentTypes</key><array><string>com.onbitapps.halo.calibration</string></array>
+  </dict></array>
   <key>NSRemovableVolumesUsageDescription</key>
   <string>Halo reads the video files on your Rivian drive. Nothing leaves this Mac.</string>
   <key>NSDesktopFolderUsageDescription</key>

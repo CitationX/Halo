@@ -45,6 +45,18 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
         NSPhotoLibraryAddUsageDescription: Halo saves the videos you export to your photo library.
+        # .halocal calibration files (plain JSON): open from Files, AirDrop or Messages straight into Halo.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.onbitapps.halo.calibration
+            UTTypeDescription: Halo Calibration
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [halocal]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Halo Calibration
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.onbitapps.halo.calibration]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.onbitapps.halo

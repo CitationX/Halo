@@ -435,7 +435,7 @@ struct SphereScreen: View {
                     showAdjust = true
                 }
             }
-            .fileImporter(isPresented: $importingCalibration, allowedContentTypes: [.json]) { result in
+            .fileImporter(isPresented: $importingCalibration, allowedContentTypes: [.haloCalibration, .json]) { result in
                 switch result {
                 case .success(let url):
                     calibrationMessage = store.importFile(url)
@@ -444,8 +444,8 @@ struct SphereScreen: View {
                     calibrationMessage = error.localizedDescription
                 }
             }
-            .fileExporter(isPresented: $exportingCalibration, document: exportDocument, contentType: .json,
-                          defaultFilename: (store.activeCustom?.name ?? "calibration") + ".json") { result in
+            .fileExporter(isPresented: $exportingCalibration, document: exportDocument, contentType: .haloCalibration,
+                          defaultFilename: (store.activeCustom?.name ?? "calibration") + ".halocal") { result in
                 if case .failure(let error) = result { calibrationMessage = error.localizedDescription }
             }
             .alert("Rename profile", isPresented: $renaming) {

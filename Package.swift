@@ -16,7 +16,9 @@ let package = Package(
         // Drive scanning and MP4 metadata parsing. Foundation only.
         .target(name: "HaloCore"),
         // Metal renderer for the 360° surround view, plus vehicle camera profiles.
-        .target(name: "HaloRender", dependencies: ["HaloCore"]),
+        .target(name: "HaloRender", dependencies: ["HaloCore"],
+                // Built-in vehicle profiles as .halocal (JSON) files.
+                resources: [.copy("Profiles")]),
         // Screens, synced playback and the library, shared by the Mac and iOS apps.
         .target(name: "HaloUI", dependencies: ["HaloCore", "HaloRender"],
                 // Short sample clip shown with "Try Sample Videos" (made by Scripts/make_sample.py).

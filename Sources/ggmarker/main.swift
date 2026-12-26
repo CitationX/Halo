@@ -127,6 +127,14 @@ case "synth":
     report(r, truth: truth)
     try r.profile.calibrationJSON(name: "synthetic", method: "printed markers").write(to: URL(fileURLWithPath: "\(outDir)/solved.halocal"))
 
+case "export-builtins":
+    // Writes the code-defined profiles as .halocal files (to seed Sources/HaloRender/Profiles).
+    for p in VehicleProfile.fallbacks {
+        let method = p.calibrated ? "footage and lane lines (Dec 24, 2026 drives)" : "estimated from published dimensions; not yet calibrated"
+        try p.calibrationJSON(name: "\(p.name) (built-in)", method: method).write(to: URL(fileURLWithPath: "\(a[2])/\(p.id).halocal"))
+        print("wrote \(a[2])/\(p.id).halocal")
+    }
+
 case "solve":
     guard a.count >= 5 else { usage() }
     let recs = DriveScanner.scan(root: URL(fileURLWithPath: a[2]))
