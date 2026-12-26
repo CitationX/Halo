@@ -1,6 +1,8 @@
+import CoreGraphics
 import Foundation
 import HaloCore
 import Metal
+import MetalKit
 import simd
 
 // MARK: - Vehicle profiles
@@ -546,5 +548,41 @@ extension VehicleProfile {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try enc.encode(file)
+    }
+}
+
+// MARK: - Still images
+
+
+extension SphereRenderer {
+    /// Renders one still 360° image from camera stills (for previews such as the calibration window).
+    public func image(from frames: [CameraPosition: CGImage], view: SphereViewState, settings: SurroundSettings,
+                      width: Int = 1280, height: Int = 720) -> CGImage? {
+        let loader = MTKTextureLoader(device: device)
+        var textures: [CameraPosition: MTLTexture] = [:]
+        for (cam, img) in frames {
+            textures[cam] = try? loader.newTexture(cgImage: img, options: [.SRGB: false])
+        }
+        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        td.usage = [.renderTarget, .shaderRead]
+        td.storageMode = .shared
+        guard let target = device.makeTexture(descriptor: td), let queue = device.makeCommandQueue(),
+              let cb = queue.makeCommandBuffer() else { return nil }
+        let rpd = MTLRenderPassDescriptor()
+        rpd.colorAttachments[0].texture = target
+        rpd.colorAttachments[0].loadAction = .clear
+        rpd.colorAttachments[0].storeAction = .store
+        guard let enc = cb.makeRenderCommandEncoder(descriptor: rpd) else { return nil }
+        encode(into: enc, textures: textures, view: view, settings: settings, aspect: Float(width) / Float(height))
+        enc.endEncoding()
+        cb.commit()
+        cb.waitUntilCompleted()
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        target.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        return bytes.withUnsafeMutableBytes { buf in
+            CGContext(data: buf.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)?.makeImage()
+        }
     }
 }

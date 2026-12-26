@@ -68,11 +68,6 @@ public enum MarkerLayout {
         }
     }
 
-    /// Seams and the markers both of their cameras should see.
-    public static let seamMarkers: [(CameraPosition, CameraPosition, [Int])] = [
-        (.frontCenter, .sideLeft, [1, 10]), (.frontCenter, .sideRight, [2, 11]),
-        (.rearCenter, .sideLeft, [7, 12]), (.rearCenter, .sideRight, [8, 13]),
-    ]
 }
 
 /// One sighting: a marker's four QR corners in one camera, in that camera's full-resolution pixels
@@ -239,11 +234,10 @@ public enum MarkerSolver {
         for c in cams where (seen[c]?.count ?? 0) < 2 {
             warnings.append("\(c.displayName) camera found \(seen[c]?.count ?? 0) marker\(seen[c]?.count == 1 ? "" : "s"); it needs at least 2, so it keeps its starting settings.")
         }
-        for (a, b, hint) in MarkerLayout.seamMarkers {
-            let shared = Set(seen[a] ?? []).intersection(seen[b] ?? [])
-            if shared.isEmpty {
-                warnings.append("No marker seen by both \(a.displayName) and \(b.displayName) cameras; that seam may stay a little off. Marker \(hint.map(String.init).joined(separator: " or ")) should show in both: check it lies flat and isn't in glare or deep shadow.")
-            }
+        // Each camera is solved against the measured marker spots on the ground, so neighbours don't need to
+        // share a marker; but 2 markers make a less certain fit than 3 or more.
+        for c in cams where seen[c]?.count == 2 {
+            warnings.append("\(c.displayName) camera found only 2 markers, so its fit is less certain. More of its markers in view (flat, no glare) would help.")
         }
         for (c, e) in rms where e > 4 * scale {
             warnings.append(String(format: "%@ camera fits loosely (%.1f px). A marker may be off its mark or mis-measured.", c.displayName, e))

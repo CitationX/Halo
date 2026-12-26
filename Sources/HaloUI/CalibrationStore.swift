@@ -96,6 +96,19 @@ final class ProfileStore: ObservableObject {
         }
     }
 
+    /// Saves a solved profile (e.g. from the marker calibration) as a new profile and switches to it.
+    @discardableResult
+    func add(_ profile: VehicleProfile, name: String, source: String) -> CalibrationProfile? {
+        let name = uniqueName(name)
+        guard let data = try? profile.calibrationJSON(name: name, method: source) else { return nil }
+        let new = CalibrationProfile(id: UUID(), name: name, vehicleID: profile.id, source: source,
+                                     modified: Date(), calibration: data)
+        custom.append(new)
+        save()
+        activeID = new.id.uuidString
+        return new
+    }
+
     func update(_ id: UUID, with profile: VehicleProfile) {
         guard let i = custom.firstIndex(where: { $0.id == id }),
               let data = try? profile.calibrationJSON(name: custom[i].name) else { return }
